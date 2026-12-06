@@ -64,6 +64,8 @@
       grinders: "mine"
     },
     pendingAuthCallback: null,
+    deferredInstallPrompt: null,
+    installDismissed: false,
     timer: {
       running: false,
       startedAt: 0,
@@ -75,6 +77,141 @@
   // =========================================================================
   // Utilidades
   // =========================================================================
+
+  function isStandaloneApp() {
+    return (
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function isIOSDevice() {
+    return /iphone|ipad|ipod/i.test(navigator.userAgent || "");
+  }
+
+  function getUserAvatar(userId) {
+    if (!userId) return "";
+    const fromDir = state.data.users.find((u) => u.id === userId);
+    if (fromDir && fromDir.avatar) return fromDir.avatar;
+    const u = currentUser();
+    if (u && u.id === userId && u.avatar) return u.avatar;
+    return "";
+  }
+
+  function renderAvatarInner(avatarVal, fallbackName) {
+    const val = String(avatarVal || "").trim();
+    if (val.startsWith("data:image/")) {
+      return `<img src="${val}" alt="${escapeHtml(fallbackName || "Avatar")}">`;
+    }
+    if (val.startsWith("avatar:")) {
+      const preset = window.CafeIcons.getAvatarById(val);
+      if (preset) return preset.svg;
+    }
+    return escapeHtml(String(fallbackName || "?").trim().slice(0, 1).toUpperCase() || "?");
+  }
+
+  function compressAvatarFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Formato de imagen no válido."));
+        img.onload = () => {
+          const size = 144;
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+          resolve(dataUrl);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function setCurrentUserAvatar(avatarVal) {
+    const u = currentUser();
+    if (!u) return;
+    u.avatar = avatarVal || "";
+    window.CafeAPI.mutate({
+      action: "updateProfile",
+      userId: u.id,
+      avatar: u.avatar
+    });
+    updateHeaderChrome();
+    renderCurrentView();
+    showToast(u.avatar ? "Avatar actualizado" : "Avatar restablecido");
+  }
+
+  function openInstallGuideModal() {
+    const ios = isIOSDevice();
+    const html = `
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">Instalar FabLy Café en tu celular</h2>
+          <p class="modal-subtitle">Tendrás el ícono en tu pantalla de inicio para entrar directo.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">${window.CafeIcons.ui.close}</button>
+      </div>
+      <div class="modal-body">
+        ${
+          ios
+            ? `
+          <div class="clicks-box">
+            <strong>En iPhone (Safari):</strong>
+            <ol style="margin:0.35rem 0 0; padding-left:1.25rem; font-size:0.9rem; display:flex; flex-direction:column; gap:0.4rem;">
+              <li>Toca el botón <strong>Compartir</strong> (el cuadrado con flecha hacia arriba en la barra inferior de Safari).</li>
+              <li>Baja en la lista y toca <strong>Agregar a inicio</strong>.</li>
+              <li>Toca <strong>Agregar</strong> arriba a la derecha. ¡Listo!</li>
+            </ol>
+          </div>
+        `
+            : `
+          <div class="clicks-box">
+            <strong>En Android (Google Chrome):</strong>
+            <ol style="margin:0.35rem 0 0; padding-left:1.25rem; font-size:0.9rem; display:flex; flex-direction:column; gap:0.4rem;">
+              <li>Toca los <strong>tres puntos (⋮)</strong> arriba a la derecha de Chrome.</li>
+              <li>Elige <strong>Añadir a la pantalla de inicio</strong> o <strong>Instalar aplicación</strong>.</li>
+              <li>Confirma tocando <strong>Instalar</strong>. ¡Listo!</li>
+            </ol>
+          </div>
+          <div class="clicks-box">
+            <strong>En iPhone (Safari):</strong>
+            <p class="form-hint" style="margin:0.2rem 0 0;">Toca el botón <strong>Compartir</strong> (cuadrado con flecha) → <strong>Agregar a inicio</strong>.</p>
+          </div>
+        `
+        }
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal>Entendido</button>
+      </div>
+    `;
+    openModal(html, { narrow: true });
+  }
+
+  async function triggerInstallApp() {
+    if (state.deferredInstallPrompt) {
+      const promptEvt = state.deferredInstallPrompt;
+      state.deferredInstallPrompt = null;
+      promptEvt.prompt();
+      try {
+        const choice = await promptEvt.userChoice;
+        if (choice && choice.outcome === "accepted") {
+          showToast("Instalando FabLy Café…");
+        }
+      } catch (_) {}
+      renderCurrentView();
+      return;
+    }
+    openInstallGuideModal();
+  }
 
   function escapeHtml(str) {
     return String(str == null ? "" : str)
@@ -2193,7 +2330,10 @@
                 <span class="meta-dot">·</span>
                 <span>${formatDateDisplay(r.date)}</span>
                 <span class="meta-dot">·</span>
-                <span class="author-chip">${escapeHtml(r.userName || "Barista")}</span>
+                <span class="author-inline">
+                  <span class="author-avatar-xs">${renderAvatarInner(getUserAvatar(r.userId), r.userName)}</span>
+                  <span class="author-chip">${escapeHtml(r.userName || "Barista")}</span>
+                </span>
               </div>
             </div>
           </div>
@@ -2376,6 +2516,8 @@
       state.filters.moment !== "all" ||
       state.filters.onlyFavorites;
 
+    const showInstallBanner = !isStandaloneApp() && !state.installDismissed;
+
     container.innerHTML = `
       <div class="page-header">
         <div>
@@ -2383,6 +2525,30 @@
           <p class="page-subtitle">Explora, repite y afina cada extracción.</p>
         </div>
       </div>
+
+      ${
+        showInstallBanner
+          ? `
+        <section class="install-banner" aria-label="Instalar FabLy Café">
+          <div class="install-banner-left">
+            <span class="install-banner-logo"><img src="./LogoFabLy.jpg" alt="FabLy Café"></span>
+            <div>
+              <div class="install-banner-title">Agregar FabLy Café a tu inicio</div>
+              <div class="install-banner-sub">Entra directo con un toque desde tu celular.</div>
+            </div>
+          </div>
+          <div class="install-banner-actions">
+            <button type="button" class="btn btn-sm btn-primary" id="btn-banner-install">
+              ${state.deferredInstallPrompt ? "Instalar" : "Cómo instalar"}
+            </button>
+            <button type="button" class="icon-btn" id="btn-banner-dismiss" aria-label="Ocultar aviso">
+              ${window.CafeIcons.ui.close}
+            </button>
+          </div>
+        </section>
+      `
+          : ""
+      }
 
       ${
         myPending.length > 0
@@ -2436,7 +2602,7 @@
           <div class="filter-field">
             <label class="filter-label" for="f-coffee">Café</label>
             <select id="f-coffee" class="select-input">
-              <option value="all">Todos los cafés</option>
+              <option value="all">Todos</option>
               ${coffeeNamesInRecipes
                 .map(
                   (name) =>
@@ -2449,7 +2615,7 @@
           <div class="filter-field">
             <label class="filter-label" for="f-method">Método</label>
             <select id="f-method" class="select-input">
-              <option value="all">Todos los métodos</option>
+              <option value="all">Todos</option>
               ${allMethods
                 .map(
                   (m) =>
@@ -2462,7 +2628,7 @@
           <div class="filter-field">
             <label class="filter-label" for="f-moment">Momento</label>
             <select id="f-moment" class="select-input">
-              <option value="all">Todos los momentos</option>
+              <option value="all">Todos</option>
               ${allMoments
                 .map(
                   (m) =>
@@ -2520,6 +2686,22 @@
       `
       }
     `;
+
+    // Banner instalar PWA
+    const installBtn = container.querySelector("#btn-banner-install");
+    if (installBtn) {
+      installBtn.addEventListener("click", triggerInstallApp);
+    }
+    const dismissBtn = container.querySelector("#btn-banner-dismiss");
+    if (dismissBtn) {
+      dismissBtn.addEventListener("click", () => {
+        state.installDismissed = true;
+        try {
+          sessionStorage.setItem("fably_install_dismissed", "1");
+        } catch (_) {}
+        renderRecipesView(container);
+      });
+    }
 
     // Bind filter events
     container.querySelectorAll("[data-quick-user]").forEach((btn) => {
@@ -2971,6 +3153,9 @@
       .map((c) => ({ coffee: c, stock: getCoffeeStock(c) }))
       .filter((x) => x.stock && x.stock.hasBagWeight && (x.stock.level === "low" || x.stock.level === "empty"));
 
+    const myAvatar = getUserAvatar(u.id);
+    const hasCustomPhoto = String(myAvatar).startsWith("data:image/");
+
     container.innerHTML = `
       <div class="page-header">
         <div>
@@ -2981,10 +3166,45 @@
 
       <section class="profile-card">
         <div class="profile-header">
-          <div class="profile-avatar">${escapeHtml(u.name.slice(0, 1))}</div>
+          <div class="profile-avatar">${renderAvatarInner(myAvatar, u.name)}</div>
           <div>
             <h2 style="font-size:1.3rem;">${escapeHtml(u.name)}</h2>
             <p class="page-subtitle">Solo tú puedes editar o borrar tus registros.</p>
+          </div>
+        </div>
+
+        <!-- Selector de foto o avatar de café -->
+        <div class="avatar-section">
+          <div class="form-label-row">
+            <span class="form-label">Tu imagen o avatar de café</span>
+          </div>
+          <div class="avatar-picker-grid">
+            ${window.CafeIcons.avatars
+              .map(
+                (av) => `
+              <button type="button" class="avatar-option-btn ${myAvatar === av.id ? "selected" : ""}" data-pick-avatar="${escapeHtml(av.id)}" title="${escapeHtml(av.label)}">
+                <span class="avatar-option-thumb">${av.svg}</span>
+                <span class="avatar-option-label">${escapeHtml(av.label)}</span>
+              </button>
+            `
+              )
+              .join("")}
+            <button type="button" class="avatar-option-btn ${!myAvatar ? "selected" : ""}" data-pick-avatar="" title="Solo inicial">
+              <span class="avatar-option-thumb">${escapeHtml(u.name.slice(0, 1).toUpperCase())}</span>
+              <span class="avatar-option-label">Inicial</span>
+            </button>
+          </div>
+          <div class="avatar-upload-row">
+            <input type="file" id="prof-avatar-file" accept="image/*" style="display:none;">
+            <button type="button" id="prof-upload-avatar" class="btn btn-sm btn-secondary">
+              <span class="btn-icon">${window.CafeIcons.ui.camera}</span>
+              <span>${hasCustomPhoto ? "Cambiar foto" : "Subir mi foto"}</span>
+            </button>
+            ${
+              hasCustomPhoto
+                ? `<button type="button" id="prof-remove-photo" class="btn btn-sm btn-ghost">Quitar foto</button>`
+                : `<span class="form-hint">Se ajusta automáticamente en formato circular.</span>`
+            }
           </div>
         </div>
 
@@ -3029,6 +3249,17 @@
         }
 
         <div style="display:flex; flex-wrap:wrap; gap:0.6rem;">
+          ${
+            !isStandaloneApp()
+              ? `
+            <button type="button" id="prof-install-btn" class="btn btn-primary">
+              <span class="btn-icon">${window.CafeIcons.ui.download}</span>
+              <span>Agregar a pantalla de inicio</span>
+            </button>
+          `
+              : ""
+          }
+
           <button type="button" id="prof-theme-btn" class="btn btn-secondary">
             <span class="btn-icon">${theme === "night" ? window.CafeIcons.ui.sun : window.CafeIcons.ui.moon}</span>
             <span>Cambiar a Modo ${theme === "night" ? "Día" : "Noche"}</span>
@@ -3046,6 +3277,39 @@
         </div>
       </section>
     `;
+
+    // Selector de avatar / subir foto
+    container.querySelectorAll("[data-pick-avatar]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setCurrentUserAvatar(btn.getAttribute("data-pick-avatar"));
+      });
+    });
+
+    const uploadBtn = container.querySelector("#prof-upload-avatar");
+    const fileInp = container.querySelector("#prof-avatar-file");
+    if (uploadBtn && fileInp) {
+      uploadBtn.addEventListener("click", () => fileInp.click());
+      fileInp.addEventListener("change", async () => {
+        const file = fileInp.files && fileInp.files[0];
+        if (!file) return;
+        try {
+          const dataUrl = await compressAvatarFile(file);
+          setCurrentUserAvatar(dataUrl);
+        } catch (err) {
+          showToast(err.message || "No se pudo cargar la imagen");
+        }
+      });
+    }
+
+    const removePhotoBtn = container.querySelector("#prof-remove-photo");
+    if (removePhotoBtn) {
+      removePhotoBtn.addEventListener("click", () => setCurrentUserAvatar(""));
+    }
+
+    const profInstallBtn = container.querySelector("#prof-install-btn");
+    if (profInstallBtn) {
+      profInstallBtn.addEventListener("click", triggerInstallApp);
+    }
 
     const goCoffeesBtn = container.querySelector("#prof-go-coffees");
     if (goCoffeesBtn) {
@@ -3081,7 +3345,8 @@
     const userContent = document.getElementById("user-pill-content");
     if (userContent) {
       if (u) {
-        userContent.innerHTML = `<span class="user-avatar-mini">${escapeHtml(u.name.slice(0, 1))}</span><span>${escapeHtml(u.name)}</span>`;
+        const av = getUserAvatar(u.id);
+        userContent.innerHTML = `<span class="user-avatar-mini">${renderAvatarInner(av, u.name)}</span><span class="user-pill-name">${escapeHtml(u.name)}</span>`;
       } else {
         userContent.textContent = "Ingresar";
       }
@@ -3093,11 +3358,6 @@
         btn.classList.toggle("active", target === state.view);
       }
     });
-
-    const fab = document.getElementById("mobile-fab");
-    if (fab) {
-      fab.style.display = state.view === "profile" ? "none" : "";
-    }
   }
 
   function updateSyncPill(syncInfo) {
@@ -3194,6 +3454,24 @@
         state.pendingAuthCallback = null;
         closeModal();
       }
+    });
+
+    try {
+      state.installDismissed = sessionStorage.getItem("fably_install_dismissed") === "1";
+    } catch (_) {}
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      state.deferredInstallPrompt = e;
+      if (!document.getElementById("modal-root").classList.contains("open")) {
+        renderCurrentView();
+      }
+    });
+
+    window.addEventListener("appinstalled", () => {
+      state.deferredInstallPrompt = null;
+      showToast("FabLy Café instalada en tu pantalla de inicio");
+      renderCurrentView();
     });
 
     // 4. Pintar inmediatamente y sincronizar en segundo plano

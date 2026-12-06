@@ -7,6 +7,7 @@ window.CafeAPI = (function () {
   const OUTBOX_KEY = "origen_cafe_outbox_v1";
   const SESSION_KEY = "origen_cafe_session_v1";
   const LOCAL_AUTH_KEY = "origen_cafe_local_auth_v1";
+  const LOCAL_AVATARS_KEY = "fably_cafe_avatars_v1";
 
   const EMPTY_DATA = {
     users: [],
@@ -86,9 +87,38 @@ window.CafeAPI = (function () {
     } catch (_) {}
   }
 
+  function loadLocalAvatars() {
+    return safeParse(localStorage.getItem(LOCAL_AVATARS_KEY), {});
+  }
+
+  function saveLocalAvatar(userId, avatar) {
+    if (!userId) return;
+    const map = loadLocalAvatars();
+    map[userId] = avatar || "";
+    try {
+      localStorage.setItem(LOCAL_AVATARS_KEY, JSON.stringify(map));
+    } catch (_) {}
+  }
+
+  function hydrateAvatars(data) {
+    const map = loadLocalAvatars();
+    if (!data || !Array.isArray(data.users)) return data;
+    data.users = data.users.map((u) => {
+      const avatar = u.avatar || map[u.id] || "";
+      return Object.assign({}, u, { avatar });
+    });
+    return data;
+  }
+
   function loadSession() {
     const session = safeParse(localStorage.getItem(SESSION_KEY), null);
     if (!session || session.mode !== getModeKey()) return null;
+    if (session.user && !session.user.avatar) {
+      const map = loadLocalAvatars();
+      if (map[session.user.id]) {
+        session.user.avatar = map[session.user.id];
+      }
+    }
     return session;
   }
 
@@ -315,6 +345,19 @@ window.CafeAPI = (function () {
           next.tags.push(op.record);
         }
         break;
+      case "updateProfile":
+        if (op.userId) {
+          saveLocalAvatar(op.userId, op.avatar || "");
+          next.users = next.users.map((u) =>
+            u.id === op.userId ? Object.assign({}, u, { avatar: op.avatar || "" }) : u
+          );
+          const sess = loadSession();
+          if (sess && sess.user && sess.user.id === op.userId) {
+            sess.user.avatar = op.avatar || "";
+            saveSession(sess);
+          }
+        }
+        break;
       default:
         break;
     }
@@ -399,7 +442,7 @@ window.CafeAPI = (function () {
         });
         saveOutbox(otherOps);
         if (res.data) {
-          const mergedAfter = mergePendingIntoServerData(res.data, otherOps);
+          const mergedAfter = hydrateAvatars(mergePendingIntoServerData(res.data, otherOps));
           saveCache(mergedAfter);
           if (dataListener) dataListener(mergedAfter);
           setSyncState({
@@ -415,7 +458,7 @@ window.CafeAPI = (function () {
       // 2. Traer estado actualizado
       const fresh = await remoteGet("bootstrap");
       const remainingOutbox = loadOutbox();
-      const merged = mergePendingIntoServerData(fresh.data || EMPTY_DATA, remainingOutbox);
+      const merged = hydrateAvatars(mergePendingIntoServerData(fresh.data || EMPTY_DATA, remainingOutbox));
       saveCache(merged);
       if (dataListener) dataListener(merged);
 

@@ -207,9 +207,10 @@ svg {
 
 .brand-name {
   font-family: "Fraunces", Georgia, serif;
-  font-size: 1.12rem;
+  font-size: 1.06rem;
   font-weight: 600;
   color: var(--text);
+  white-space: nowrap;
 }
 
 .brand-sub {
@@ -223,7 +224,7 @@ svg {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.28rem 0.6rem;
+  padding: 0.28rem 0.5rem;
   border-radius: 999px;
   background: var(--surface-alt);
   border: 1px solid var(--border);
@@ -234,7 +235,21 @@ svg {
   max-width: 155px;
   overflow: hidden;
   text-overflow: ellipsis;
+  flex-shrink: 0;
   transition: background-color 0.2s ease;
+}
+
+.sync-label {
+  display: none;
+}
+
+@media (min-width: 480px) {
+  .sync-pill {
+    padding: 0.28rem 0.62rem;
+  }
+  .sync-label {
+    display: inline;
+  }
 }
 
 .sync-pill:hover {
@@ -342,7 +357,7 @@ svg {
 
 .user-pill {
   height: 36px;
-  padding: 0 0.8rem;
+  padding: 0 0.72rem;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -351,7 +366,8 @@ svg {
   color: var(--text);
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
+  max-width: 132px;
   transition: all 0.18s ease;
 }
 
@@ -360,9 +376,22 @@ svg {
   border-color: var(--border-strong);
 }
 
+#user-pill-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.user-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .user-avatar-mini {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--accent);
   color: var(--accent-contrast);
@@ -372,8 +401,45 @@ svg {
   align-items: center;
   justify-content: center;
   text-transform: uppercase;
+  overflow: hidden;
+  flex-shrink: 0;
 }
 
+.user-avatar-mini img,
+.user-avatar-mini svg,
+.profile-avatar img,
+.profile-avatar svg,
+.author-avatar-xs img,
+.author-avatar-xs svg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.author-avatar-xs {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  font-size: 0.62rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.author-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.btn.desktop-only-btn,
 .desktop-only-btn {
   display: none;
 }
@@ -387,7 +453,7 @@ svg {
   width: 100%;
   max-width: 1180px;
   margin: 0 auto;
-  padding: 1rem 1rem calc(7.8rem + env(safe-area-inset-bottom, 0px));
+  padding: 1rem 1rem calc(6.4rem + env(safe-area-inset-bottom, 0px));
 }
 
 .page-header {
@@ -1251,37 +1317,8 @@ svg {
 }
 
 /* ==========================================================================
-   Mobile FAB & Bottom Nav
+   Mobile Bottom Nav (5-slot bar with centered raised thumb CTA, zero overlap)
    ========================================================================== */
-
-.mobile-fab {
-  position: fixed;
-  right: 1rem;
-  bottom: calc(4.85rem + env(safe-area-inset-bottom, 0px));
-  z-index: 45;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  min-height: 54px;
-  padding: 0 1.2rem;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-contrast);
-  font-size: 0.95rem;
-  font-weight: 700;
-  box-shadow: 0 10px 26px color-mix(in srgb, var(--accent) 42%, rgba(0, 0, 0, 0.2));
-  transition: transform 0.16s ease, background-color 0.18s ease;
-}
-
-.mobile-fab:active {
-  transform: scale(0.96);
-}
-
-.fab-icon {
-  width: 21px;
-  height: 21px;
-  display: inline-flex;
-}
 
 .bottom-nav {
   position: fixed;
@@ -1289,14 +1326,15 @@ svg {
   right: 0;
   bottom: 0;
   z-index: 42;
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--border);
-  padding: 0.35rem 0.5rem calc(0.4rem + env(safe-area-inset-bottom, 0px));
+  padding: 0.3rem 0.35rem calc(0.38rem + env(safe-area-inset-bottom, 0px));
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.25rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.15rem;
 }
 
 .bottom-nav-btn {
@@ -1304,23 +1342,190 @@ svg {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.18rem;
-  padding: 0.35rem 0.25rem;
+  gap: 0.16rem;
+  padding: 0.35rem 0.15rem;
   border-radius: 12px;
-  font-size: 0.7rem;
+  font-size: 0.67rem;
   font-weight: 600;
   color: var(--text-soft);
+  white-space: nowrap;
   transition: color 0.16s ease, background-color 0.16s ease;
 }
 
 .bottom-nav-btn .nav-icon {
-  width: 21px;
-  height: 21px;
+  width: 20px;
+  height: 20px;
 }
 
 .bottom-nav-btn.active {
   color: var(--accent);
   background: var(--accent-soft);
+}
+
+.bottom-nav-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.16rem;
+  padding: 0 0.15rem 0.25rem;
+  color: var(--accent);
+}
+
+.bottom-cta-circle {
+  width: 46px;
+  height: 46px;
+  margin-top: -18px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 44%, rgba(0, 0, 0, 0.25));
+  border: 3px solid var(--surface);
+  transition: transform 0.14s ease, background-color 0.16s ease;
+}
+
+.bottom-nav-cta:active .bottom-cta-circle {
+  transform: scale(0.93);
+}
+
+.bottom-cta-label {
+  font-size: 0.67rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* Install PWA Banner */
+.install-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 1rem;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.install-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.install-banner-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.install-banner-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.install-banner-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.install-banner-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 0.1rem;
+}
+
+.install-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+/* Profile Avatar Picker */
+.profile-avatar {
+  overflow: hidden;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.avatar-section {
+  margin: 1rem 0 1.25rem;
+  padding: 0.9rem;
+  border-radius: 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.avatar-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.avatar-option-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.45rem 0.25rem;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  background: var(--surface);
+  transition: border-color 0.16s ease, transform 0.12s ease;
+}
+
+.avatar-option-btn:hover {
+  border-color: var(--border-strong);
+}
+
+.avatar-option-btn.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.avatar-option-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.avatar-option-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.avatar-upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
 }
 
 /* ==========================================================================
@@ -1982,6 +2187,14 @@ svg {
   .method-grid-expanded {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+
+  .avatar-picker-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+
+  .user-pill {
+    max-width: 220px;
+  }
 }
 
 @media (min-width: 960px) {
@@ -1993,12 +2206,12 @@ svg {
     display: inline-flex;
   }
 
+  .btn.desktop-only-btn,
   .desktop-only-btn {
     display: inline-flex;
   }
 
-  .bottom-nav,
-  .mobile-fab {
+  .bottom-nav {
     display: none;
   }
 

@@ -82,13 +82,7 @@
     <!-- Contenido principal -->
     <main id="main-content" class="main-content" tabindex="-1"></main>
 
-    <!-- Botón flotante grande pensado para el pulgar en celular -->
-    <button type="button" id="mobile-fab" class="mobile-fab" aria-label="Nueva preparación">
-      <span class="fab-icon" id="fab-plus-icon"></span>
-      <span class="fab-text">Nueva preparación</span>
-    </button>
-
-    <!-- Barra de navegación inferior en celular -->
+    <!-- Barra de navegación inferior en celular con botón central grande para el pulgar -->
     <nav class="bottom-nav" aria-label="Navegación móvil">
       <button type="button" class="bottom-nav-btn active" data-nav="recipes">
         <span class="nav-icon" data-icon="book"></span>
@@ -97,6 +91,10 @@
       <button type="button" class="bottom-nav-btn" data-nav="coffees">
         <span class="nav-icon" data-icon="bean"></span>
         <span>Cafés</span>
+      </button>
+      <button type="button" id="mobile-fab" class="bottom-nav-cta" aria-label="Nueva preparación">
+        <span class="bottom-cta-circle" id="fab-plus-icon"></span>
+        <span class="bottom-cta-label">Preparar</span>
       </button>
       <button type="button" class="bottom-nav-btn" data-nav="grinders">
         <span class="nav-icon" data-icon="grinder"></span>

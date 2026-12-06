@@ -193,8 +193,104 @@ window.CafeIcons = (function () {
     sparkles: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.7 4.8L18.5 9.5l-4.8 1.7L12 16l-1.7-4.8L5.5 9.5l4.8-1.7L12 3Z"/><path d="M18.5 15.5 19.3 18l2.5.8-2.5.8-.8 2.5-.8-2.5-2.5-.8 2.5-.8.8-2.5Z"/></svg>`,
     refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`,
     lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>`,
-    logout: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>`
+    logout: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>`,
+    download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7.5 11.5 4.5 4.5 4.5-4.5"/><path d="M4 19.5h16"/></svg>`,
+    camera: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H9l1.3-2h3.4L15 6h2.5A2.5 2.5 0 0 1 20 8.5v8.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17V8.5Z"/><circle cx="12" cy="12.5" r="3.2"/></svg>`
   };
+
+  // Avatares ilustrados relacionados con el café
+  const avatars = [
+    {
+      id: "avatar:latte",
+      label: "Latte Art",
+      bg: "#3B2418",
+      fg: "#F5E7D6",
+      svg: `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="20" cy="20" r="20" fill="#3B2418"/>
+        <circle cx="20" cy="20" r="12.5" fill="#9A603A" stroke="#F5E7D6" stroke-width="2.2"/>
+        <path d="M20 26.5s-6-3.7-6-7.6a3.4 3.4 0 0 1 6-2.2 3.4 3.4 0 0 1 6 2.2c0 3.9-6 7.6-6 7.6Z" fill="#F5E7D6"/>
+      </svg>`
+    },
+    {
+      id: "avatar:mupeco",
+      label: "Mupeco",
+      bg: "#6E3B23",
+      fg: "#F6E9D8",
+      svg: `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="20" cy="20" r="20" fill="#6E3B23"/>
+        <path d="M13 11.5h14l4-1.2" stroke="#F6E9D8" stroke-width="2" stroke-linecap="round"/>
+        <path d="M12.5 15.2c0-2 3.2-3 7.5-3s7.5 1 7.5 3c0 4.5-2.6 8.3-7.5 9.8-4.9-1.5-7.5-5.3-7.5-9.8Z" fill="#D99B66" stroke="#F6E9D8" stroke-width="1.8"/>
+        <path d="M12 26.5h16v2.2a4.8 4.8 0 0 1-4.8 4.8h-6.4A4.8 4.8 0 0 1 12 28.7v-2.2Z" fill="#F6E9D8"/>
+      </svg>`
+    },
+    {
+      id: "avatar:chemex",
+      label: "Chemex",
+      bg: "#261912",
+      fg: "#F2E3CE",
+      svg: `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="20" cy="20" r="20" fill="#261912"/>
+        <path d="M13.5 9h13l-4.2 8 5.2 11.5a2 2 0 0 1-1.8 2.8H14.3a2 2 0 0 1-1.8-2.8L17.7 17 13.5 9Z" stroke="#F2E3CE" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M15.2 25.5h9.6l2 4.5H13.2l2-4.5Z" fill="#C9864C"/>
+        <rect x="16.2" y="15.8" width="7.6" height="3.2" rx="1" fill="#A66238" stroke="#F2E3CE" stroke-width="1.2"/>
+      </svg>`
+    },
+    {
+      id: "avatar:bean",
+      label: "Grano",
+      bg: "#8B4F2F",
+      fg: "#FFF5E8",
+      svg: `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="20" cy="20" r="20" fill="#8B4F2F"/>
+        <ellipse cx="20" cy="20" rx="8.5" ry="12" transform="rotate(28 20 20)" fill="#3B2114" stroke="#FFF5E8" stroke-width="2"/>
+        <path d="M25.4 11.4c-3.2 4.8-3.4 12.2-10.8 17.2" stroke="#FFF5E8" stroke-width="2" stroke-linecap="round"/>
+      </svg>`
+    },
+    {
+      id: "avatar:kettle",
+      label: "Tetera",
+      bg: "#4A2E1E",
+      fg: "#F4E5D2",
+      svg: `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="20" cy="20" r="20" fill="#4A2E1E"/>
+        <path d="M14 17h12v10a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 14 27V17Z" fill="#D49562" stroke="#F4E5D2" stroke-width="1.8"/>
+        <path d="M14 24.5C10.5 24 8.5 21 8.5 16.5" stroke="#F4E5D2" stroke-width="2" stroke-linecap="round"/>
+        <path d="M26 18.5h3a2.5 2.5 0 0 1 0 5h-3" stroke="#F4E5D2" stroke-width="2"/>
+        <path d="M16.5 17v-2a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2" stroke="#F4E5D2" stroke-width="1.8"/>
+        <circle cx="20" cy="11.2" r="1.4" fill="#F4E5D2"/>
+      </svg>`
+    },
+    {
+      id: "avatar:grinder",
+      label: "Molinillo",
+      bg: "#5A3B28",
+      fg: "#F5E8D8",
+      svg: `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="20" cy="20" r="20" fill="#5A3B28"/>
+        <path d="M20 9.5h8a2 2 0 0 1 0 4h-2" stroke="#F5E8D8" stroke-width="2" stroke-linecap="round"/>
+        <path d="M20 9.5V14" stroke="#F5E8D8" stroke-width="2"/>
+        <rect x="13.5" y="14" width="13" height="17" rx="3" fill="#2A1A11" stroke="#F5E8D8" stroke-width="1.8"/>
+        <path d="M13.5 20.5h13" stroke="#D49562" stroke-width="2"/>
+        <circle cx="20" cy="25.8" r="2" fill="#D49562"/>
+      </svg>`
+    },
+    {
+      id: "avatar:cherry",
+      label: "Cafeto",
+      bg: "#2F4534",
+      fg: "#F4EADF",
+      svg: `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="20" cy="20" r="20" fill="#2F4534"/>
+        <path d="M12 18c2-5.5 7.5-8 14-7.5-1 6-5.5 10-14 7.5Z" fill="#77A87C"/>
+        <circle cx="17" cy="25.5" r="4.6" fill="#C94A3E" stroke="#F4EADF" stroke-width="1.5"/>
+        <circle cx="24.5" cy="23.5" r="4.4" fill="#DF6550" stroke="#F4EADF" stroke-width="1.5"/>
+      </svg>`
+    }
+  ];
+
+  function getAvatarById(id) {
+    return avatars.find((a) => a.id === id) || null;
+  }
 
   function getMethodIcon(methodName) {
     if (!methodName) return methods.default;
@@ -211,5 +307,5 @@ window.CafeIcons = (function () {
     return methods.default;
   }
 
-  return { methods, ui, getMethodIcon };
+  return { methods, ui, avatars, getAvatarById, getMethodIcon };
 })();

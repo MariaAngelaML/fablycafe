@@ -1,0 +1,27 @@
+{
+  "name": "FabLy Café · Coffee Lab",
+  "short_name": "FabLy Café",
+  "description": "Documenta, consulta y comparte tus recetas y extracciones de café desde tu celular o laptop.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F8F4EE",
+  "theme_color": "#8B4F2F",
+  "lang": "es",
+  "categories": ["food", "lifestyle", "utilities"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

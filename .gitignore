@@ -1,0 +1,6 @@
+# Archivos privados locales (nunca subir a GitHub)
+para_tu_configuracion/
+SUBIR_A_GITHUB/
+icons/icon.svg
+.DS_Store
+Thumbs.db

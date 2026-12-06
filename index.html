@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="day">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>FabLy Café · Coffee Lab</title>
+  <meta name="description" content="Documenta, consulta y comparte tus recetas y extracciones de café desde tu celular o laptop en FabLy Café.">
+  <meta name="theme-color" content="#8B4F2F" id="meta-theme-color">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="FabLy Café">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./styles.css">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("fably_cafe_theme") || localStorage.getItem("origen_cafe_theme");
+        var theme = saved === "night" || saved === "day"
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "night" : "day");
+        document.documentElement.setAttribute("data-theme", theme);
+        var meta = document.getElementById("meta-theme-color");
+        if (meta) meta.setAttribute("content", theme === "night" ? "#14100D" : "#F8F4EE");
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Barra superior -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-group">
+          <button type="button" class="brand-btn" data-nav="recipes" aria-label="Ir a Coffee Lab de FabLy Café">
+            <span class="brand-mark">
+              <img src="./LogoFabLy.jpg" alt="Logo FabLy" width="34" height="34">
+            </span>
+            <span class="brand-text">
+              <span class="brand-name">FabLy Café</span>
+            </span>
+          </button>
+
+          <button type="button" id="sync-pill" class="sync-pill" title="Estado de sincronización · Toca para actualizar" aria-live="polite">
+            <span class="sync-dot" aria-hidden="true"></span>
+            <span class="sync-label">Cargando…</span>
+          </button>
+        </div>
+
+        <!-- Navegación en laptop/escritorio -->
+        <nav class="desktop-nav" aria-label="Secciones principales">
+          <button type="button" class="desktop-nav-btn active" data-nav="recipes">Coffee Lab</button>
+          <button type="button" class="desktop-nav-btn" data-nav="coffees">Cafés</button>
+          <button type="button" class="desktop-nav-btn" data-nav="grinders">Molinillos</button>
+        </nav>
+
+        <!-- Acciones derechas -->
+        <div class="topbar-actions">
+          <button type="button" id="theme-toggle" class="icon-pill-btn" aria-label="Alternar entre Modo Día y Modo Noche" title="Alternar Modo Día / Modo Noche">
+            <span id="theme-icon" class="btn-icon"></span>
+            <span id="theme-label" class="theme-label">Noche</span>
+          </button>
+
+          <button type="button" id="user-pill" class="user-pill">
+            <span id="user-pill-content">Ingresar</span>
+          </button>
+
+          <button type="button" id="desktop-new-brew" class="btn btn-primary desktop-only-btn">
+            <span class="btn-icon" id="desktop-plus-icon"></span>
+            <span>Nueva preparación</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Contenido principal -->
+    <main id="main-content" class="main-content" tabindex="-1"></main>
+
+    <!-- Botón flotante grande pensado para el pulgar en celular -->
+    <button type="button" id="mobile-fab" class="mobile-fab" aria-label="Nueva preparación">
+      <span class="fab-icon" id="fab-plus-icon"></span>
+      <span class="fab-text">Nueva preparación</span>
+    </button>
+
+    <!-- Barra de navegación inferior en celular -->
+    <nav class="bottom-nav" aria-label="Navegación móvil">
+      <button type="button" class="bottom-nav-btn active" data-nav="recipes">
+        <span class="nav-icon" data-icon="book"></span>
+        <span>Coffee Lab</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-nav="coffees">
+        <span class="nav-icon" data-icon="bean"></span>
+        <span>Cafés</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-nav="grinders">
+        <span class="nav-icon" data-icon="grinder"></span>
+        <span>Molinillos</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-nav="profile">
+        <span class="nav-icon" data-icon="user"></span>
+        <span>Perfil</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Contenedor de modales y hojas deslizables -->
+  <div id="modal-root" class="modal-root" aria-hidden="true"></div>
+
+  <!-- Notificaciones discretas (toasts) -->
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="./config.js" defer></script>
+  <script src="./js/icons.js" defer></script>
+  <script src="./js/api.js" defer></script>
+  <script src="./js/app.js" defer></script>
+</body>
+</html>

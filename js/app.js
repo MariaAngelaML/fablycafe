@@ -150,41 +150,64 @@
     showToast(u.avatar ? "Avatar actualizado" : "Avatar restablecido");
   }
 
+  function isInAppBrowser() {
+    const ua = navigator.userAgent || "";
+    return /WhatsApp|FBAN|FBAV|Instagram|Line\/|MicroMessenger/i.test(ua);
+  }
+
+  function isXiaomiBrowser() {
+    const ua = navigator.userAgent || "";
+    return /MiuiBrowser|XiaoMi|Redmi/i.test(ua);
+  }
+
   function openInstallGuideModal() {
     const ios = isIOSDevice();
+    const inApp = isInAppBrowser();
+    const xiaomi = isXiaomiBrowser();
     const html = `
       <div class="modal-header">
         <div>
-          <h2 class="modal-title">Instalar FabLy Café en tu celular</h2>
-          <p class="modal-subtitle">Tendrás el ícono en tu pantalla de inicio para entrar directo.</p>
+          <h2 class="modal-title">Agregar FabLy Café a tu inicio</h2>
+          <p class="modal-subtitle">Tendrás el ícono en tu pantalla para entrar directo.</p>
         </div>
         <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">${window.CafeIcons.ui.close}</button>
       </div>
       <div class="modal-body">
         ${
+          inApp
+            ? `
+          <div class="context-banner">
+            Estás abriendo este enlace dentro de una app (como WhatsApp o Instagram). Primero toca los <strong>3 puntos (⋮)</strong> arriba y elige <strong>Abrir en Chrome</strong> (o Safari).
+          </div>
+        `
+            : ""
+        }
+        ${
           ios
             ? `
           <div class="clicks-box">
             <strong>En iPhone (Safari):</strong>
-            <ol style="margin:0.35rem 0 0; padding-left:1.25rem; font-size:0.9rem; display:flex; flex-direction:column; gap:0.4rem;">
-              <li>Toca el botón <strong>Compartir</strong> (el cuadrado con flecha hacia arriba en la barra inferior de Safari).</li>
-              <li>Baja en la lista y toca <strong>Agregar a inicio</strong>.</li>
-              <li>Toca <strong>Agregar</strong> arriba a la derecha. ¡Listo!</li>
+            <ol style="margin:0.35rem 0 0; padding-left:1.25rem; font-size:0.88rem; display:flex; flex-direction:column; gap:0.35rem;">
+              <li>Toca el botón <strong>Compartir</strong> (cuadrado con flecha hacia arriba en la barra inferior).</li>
+              <li>Baja y toca <strong>Agregar a inicio</strong> → <strong>Agregar</strong>.</li>
             </ol>
           </div>
         `
             : `
           <div class="clicks-box">
-            <strong>En Android (Google Chrome):</strong>
-            <ol style="margin:0.35rem 0 0; padding-left:1.25rem; font-size:0.9rem; display:flex; flex-direction:column; gap:0.4rem;">
-              <li>Toca los <strong>tres puntos (⋮)</strong> arriba a la derecha de Chrome.</li>
-              <li>Elige <strong>Añadir a la pantalla de inicio</strong> o <strong>Instalar aplicación</strong>.</li>
-              <li>Confirma tocando <strong>Instalar</strong>. ¡Listo!</li>
+            <strong>En Android con Google Chrome (recomendado):</strong>
+            <ol style="margin:0.35rem 0 0; padding-left:1.25rem; font-size:0.88rem; display:flex; flex-direction:column; gap:0.35rem;">
+              <li>Asegúrate de abrir el enlace en <strong>Google Chrome</strong> (no dentro de WhatsApp ni Mi Browser).</li>
+              <li>Toca los <strong>3 puntos (⋮)</strong> arriba a la derecha.</li>
+              <li>Elige <strong>Agregar a la pantalla principal</strong> (o <strong>Instalar aplicación</strong>) → <strong>Instalar</strong>.</li>
             </ol>
           </div>
           <div class="clicks-box">
-            <strong>En iPhone (Safari):</strong>
-            <p class="form-hint" style="margin:0.2rem 0 0;">Toca el botón <strong>Compartir</strong> (cuadrado con flecha) → <strong>Agregar a inicio</strong>.</p>
+            <strong>En celulares Xiaomi / Redmi${xiaomi ? " (tu equipo)" : ""}:</strong>
+            <ol style="margin:0.35rem 0 0; padding-left:1.25rem; font-size:0.88rem; display:flex; flex-direction:column; gap:0.35rem;">
+              <li>Si usas <strong>Mi Browser</strong>, toca el menú inferior (<strong>≡</strong>) y busca <strong>Añadir a pantalla de inicio</strong>, o mejor abre el enlace en <strong>Google Chrome</strong>.</li>
+              <li>Si al instalar no aparece el ícono en tu pantalla: mantén presionado el ícono de <strong>Chrome</strong> → <strong>Información de la app</strong> → <strong>Otros permisos</strong> → activa <strong>Accesos directos en la pantalla de inicio</strong>.</li>
+            </ol>
           </div>
         `
         }
@@ -3195,11 +3218,11 @@
             </button>
           </div>
           <div class="avatar-upload-row">
-            <input type="file" id="prof-avatar-file" accept="image/*" style="display:none;">
-            <button type="button" id="prof-upload-avatar" class="btn btn-sm btn-secondary">
+            <input type="file" id="prof-avatar-file" accept="image/*" class="sr-only">
+            <label for="prof-avatar-file" class="btn btn-sm btn-secondary" style="cursor:pointer;">
               <span class="btn-icon">${window.CafeIcons.ui.camera}</span>
               <span>${hasCustomPhoto ? "Cambiar foto" : "Subir mi foto"}</span>
-            </button>
+            </label>
             ${
               hasCustomPhoto
                 ? `<button type="button" id="prof-remove-photo" class="btn btn-sm btn-ghost">Quitar foto</button>`
@@ -3285,10 +3308,8 @@
       });
     });
 
-    const uploadBtn = container.querySelector("#prof-upload-avatar");
     const fileInp = container.querySelector("#prof-avatar-file");
-    if (uploadBtn && fileInp) {
-      uploadBtn.addEventListener("click", () => fileInp.click());
+    if (fileInp) {
       fileInp.addEventListener("change", async () => {
         const file = fileInp.files && fileInp.files[0];
         if (!file) return;
@@ -3404,7 +3425,19 @@
 
   function registerServiceWorker() {
     if ("serviceWorker" in navigator && /^https?:$/i.test(window.location.protocol)) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!reloaded) {
+          reloaded = true;
+          window.location.reload();
+        }
+      });
+      navigator.serviceWorker
+        .register("./sw.js")
+        .then((reg) => {
+          reg.update().catch(() => {});
+        })
+        .catch(() => {});
     }
   }
 

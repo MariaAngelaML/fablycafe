@@ -15,6 +15,13 @@
   --border: #E6DBD0;
   --border-strong: #D5C4B4;
 
+  --filter-bg: #E4D2BD;
+  --filter-border: #C7AB8C;
+  --nav-bg: #E9D9C6;
+  --nav-border: #CBB193;
+  --nav-text: #5A4638;
+  --nav-active-bg: #FBF5ED;
+
   --accent: #8B4F2F;
   --accent-hover: #713D22;
   --accent-contrast: #FFFBF7;
@@ -52,6 +59,13 @@
   --text-soft: #887669;
   --border: #342922;
   --border-strong: #4A3B31;
+
+  --filter-bg: #36281E;
+  --filter-border: #5E4737;
+  --nav-bg: #2D2118;
+  --nav-border: #564132;
+  --nav-text: #C2B0A1;
+  --nav-active-bg: #463326;
 
   --accent: #D49562;
   --accent-hover: #E3A776;
@@ -662,17 +676,25 @@ svg {
    ========================================================================== */
 
 .filters-panel {
-  background: var(--surface-alt);
-  border: 1px solid var(--border-strong);
+  background: var(--filter-bg);
+  border: 1.5px solid var(--filter-border);
   border-radius: 18px;
-  padding: 0.9rem;
+  padding: 0.95rem;
   margin-bottom: 1.25rem;
-  box-shadow: inset 0 1px 2px rgba(48, 30, 18, 0.04);
+  box-shadow: inset 0 1px 2px rgba(36, 22, 13, 0.06);
+}
+
+.filters-panel .filter-label {
+  color: var(--text-muted);
+}
+
+.filters-panel .filters-footer {
+  color: var(--text-muted);
 }
 
 .filters-panel .select-input {
   background: var(--surface);
-  border-color: var(--border);
+  border-color: var(--filter-border);
   height: 42px;
 }
 
@@ -1370,10 +1392,9 @@ svg {
   right: 0;
   bottom: 0;
   z-index: 42;
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border-top: 1px solid var(--border);
+  background: var(--nav-bg);
+  border-top: 1.5px solid var(--nav-border);
+  box-shadow: 0 -6px 20px rgba(20, 12, 7, 0.12);
   padding: 0.3rem 0.35rem calc(0.38rem + env(safe-area-inset-bottom, 0px));
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1392,7 +1413,7 @@ svg {
   font-size: 0.67rem;
   line-height: 1.1;
   font-weight: 600;
-  color: var(--text-soft);
+  color: var(--nav-text);
   white-space: nowrap;
   transition: color 0.16s ease, background-color 0.16s ease;
 }
@@ -1404,7 +1425,7 @@ svg {
 
 .bottom-nav-btn.active {
   color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--nav-active-bg);
 }
 
 .bottom-nav-cta {
@@ -1429,7 +1450,7 @@ svg {
   justify-content: center;
   padding: 11px;
   box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 44%, rgba(0, 0, 0, 0.25));
-  border: 3px solid var(--surface);
+  border: 3px solid var(--nav-bg);
   transition: transform 0.14s ease, background-color 0.16s ease;
 }
 

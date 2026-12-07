@@ -1,4 +1,4 @@
-const CACHE_NAME = "fably-cafe-v17";
+const CACHE_NAME = "fably-cafe-v18";
 const APP_SHELL = [
   "./",
   "./index.html",

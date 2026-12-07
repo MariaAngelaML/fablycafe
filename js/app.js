@@ -4283,9 +4283,6 @@
   function initSplashScreen() {
     const splash = document.getElementById("splash-screen");
     if (!splash) return;
-    try {
-      sessionStorage.setItem("fably_splash_seen", "1");
-    } catch (_) {}
 
     let closed = false;
     const dismiss = () => {
@@ -4294,11 +4291,11 @@
       splash.classList.add("fade-out");
       setTimeout(() => {
         if (splash.parentNode) splash.remove();
-      }, 420);
+      }, 480);
     };
 
     splash.addEventListener("click", dismiss);
-    setTimeout(dismiss, 2350);
+    setTimeout(dismiss, 5000);
   }
 
   function init() {

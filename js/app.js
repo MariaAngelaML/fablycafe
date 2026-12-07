@@ -130,12 +130,20 @@
     return "";
   }
 
+  const SAFE_AVATAR_DATA_RE = /^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+  const SAFE_AVATAR_PRESET_RE = /^avatar:[a-z0-9_-]{1,24}$/;
+
+  function isSafeAvatarDataUrl(val) {
+    const clean = String(val || "").trim();
+    return clean.length > 0 && clean.length <= 28000 && SAFE_AVATAR_DATA_RE.test(clean);
+  }
+
   function renderAvatarInner(avatarVal, fallbackName) {
     const val = String(avatarVal || "").trim();
-    if (val.startsWith("data:image/")) {
-      return `<img src="${val}" alt="${escapeHtml(fallbackName || "Avatar")}">`;
+    if (isSafeAvatarDataUrl(val)) {
+      return `<img src="${escapeHtml(val)}" alt="${escapeHtml(fallbackName || "Avatar")}">`;
     }
-    if (val.startsWith("avatar:")) {
+    if (SAFE_AVATAR_PRESET_RE.test(val)) {
       const preset = window.CafeIcons.getAvatarById(val);
       if (preset) return preset.svg;
     }
@@ -661,7 +669,6 @@
 
   function openAuthModal(initialTab = "login", reason = "") {
     let mode = initialTab === "register" ? "register" : "login";
-    const existingNames = uniqueCaseInsensitive(state.data.users.map((u) => u.name));
 
     function renderContent(sheet) {
       sheet.innerHTML = `
@@ -692,12 +699,8 @@
               autocomplete="username"
               maxlength="40"
               placeholder="Ej: María, Carlos..."
-              list="known-users-list"
               required
             >
-            <datalist id="known-users-list">
-              ${existingNames.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("")}
-            </datalist>
           </div>
 
           <div class="form-block">
@@ -2668,7 +2671,7 @@
           <span class="method-badge-icon">${window.CafeIcons.getMethodIcon(recipe.method)}</span>
           <div>
             <h2 class="modal-title">${escapeHtml(recipe.coffeeName)}</h2>
-            <p class="modal-subtitle">${escapeHtml(recipe.method)} · ${formatDateDisplay(recipe.date)} · Por ${escapeHtml(recipe.userName)}</p>
+            <p class="modal-subtitle">${escapeHtml(recipe.method)} · ${escapeHtml(formatDateDisplay(recipe.date))} · Por ${escapeHtml(recipe.userName)}</p>
           </div>
         </div>
         <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">
@@ -3131,7 +3134,7 @@
   // =========================================================================
 
   function renderStarsHTML(rating) {
-    const r = Number(rating || 0);
+    const r = Math.min(5, Math.max(0, Math.round(Number(rating) || 0)));
     return `
       <div class="stars-row" aria-label="${r} de 5 estrellas">
         ${[1, 2, 3, 4, 5]
@@ -3168,7 +3171,7 @@
               <div class="card-meta-line">
                 <span>${escapeHtml(r.method)}</span>
                 <span class="meta-dot">·</span>
-                <span>${formatDateDisplay(r.date)}</span>
+                <span>${escapeHtml(formatDateDisplay(r.date))}</span>
                 <span class="meta-dot">·</span>
                 <span class="author-inline">
                   <span class="author-avatar-xs">${renderAvatarInner(getUserAvatar(r.userId), r.userName)}</span>
@@ -4020,7 +4023,7 @@
       .filter((x) => x.stock && x.stock.hasBagWeight && (x.stock.level === "low" || x.stock.level === "empty"));
 
     const myAvatar = getUserAvatar(u.id);
-    const hasCustomPhoto = String(myAvatar).startsWith("data:image/");
+    const hasCustomPhoto = isSafeAvatarDataUrl(myAvatar);
 
     container.innerHTML = `
       <div class="page-header">
@@ -4069,7 +4072,7 @@
             ${
               hasCustomPhoto
                 ? `<button type="button" id="prof-remove-photo" class="btn btn-sm btn-ghost">Quitar foto</button>`
-                : `<span class="form-hint">Se ajusta automáticamente en formato circular.</span>`
+                : `<span class="form-hint">Se ajusta en formato circular (visible para todos en Coffee Lab).</span>`
             }
           </div>
         </div>

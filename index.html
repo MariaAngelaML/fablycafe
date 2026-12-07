@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self';">
   <title>FabLy Café · Coffee Lab</title>
   <meta name="description" content="Documenta, consulta y comparte tus recetas y extracciones de café desde tu celular o laptop en FabLy Café.">
   <meta property="og:type" content="website">
@@ -134,19 +135,7 @@
       }
     }
   </style>
-  <script>
-    (function () {
-      try {
-        var saved = localStorage.getItem("fably_cafe_theme") || localStorage.getItem("origen_cafe_theme");
-        var theme = saved === "night" || saved === "day"
-          ? saved
-          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "night" : "day");
-        document.documentElement.setAttribute("data-theme", theme);
-        var meta = document.getElementById("meta-theme-color");
-        if (meta) meta.setAttribute("content", theme === "night" ? "#14100D" : "#F8F4EE");
-      } catch (e) {}
-    })();
-  </script>
+  <script src="./js/theme-init.js"></script>
 </head>
 <body>
   <!-- Pantalla de bienvenida animada (el ícono se construye de abajo hacia arriba) -->

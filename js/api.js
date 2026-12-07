@@ -192,7 +192,17 @@ window.CafeAPI = (function () {
   }
 
   // --- Local mode fallback auth (only when API_URL is empty) ---
-  function simpleHash(str) {
+  async function hashLocalPin(str) {
+    if (window.crypto && window.crypto.subtle && typeof TextEncoder !== "undefined") {
+      const data = new TextEncoder().encode(String(str));
+      const buf = await window.crypto.subtle.digest("SHA-256", data);
+      return (
+        "sha256:" +
+        Array.from(new Uint8Array(buf))
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("")
+      );
+    }
     let h = 2166136261;
     for (let i = 0; i < str.length; i++) {
       h ^= str.charCodeAt(i);
@@ -236,7 +246,8 @@ window.CafeAPI = (function () {
       cache.data.users.push(user);
       saveCache(cache.data);
       const authMap = loadLocalAuthMap();
-      authMap[user.id] = simpleHash(`${user.id}:${cleanPin}`);
+      const localSalt = generateId("slt");
+      authMap[user.id] = { salt: localSalt, hash: await hashLocalPin(`${localSalt}:${user.id}:${cleanPin}`) };
       saveLocalAuthMap(authMap);
       const session = { user, token: `local_${user.id}` };
       saveSession(session);
@@ -274,8 +285,13 @@ window.CafeAPI = (function () {
       );
       if (!user) throw new Error("No encontramos ese perfil. Puedes crearlo en «Nuevo perfil».");
       const authMap = loadLocalAuthMap();
-      if (authMap[user.id] !== simpleHash(`${user.id}:${cleanPin}`)) {
-        throw new Error("PIN incorrecto. Verifica tus 4 dígitos.");
+      const stored = authMap[user.id];
+      const valid =
+        stored && typeof stored === "object"
+          ? stored.hash === (await hashLocalPin(`${stored.salt}:${user.id}:${cleanPin}`))
+          : false;
+      if (!valid) {
+        throw new Error("Nombre o PIN incorrectos.");
       }
       const session = { user, token: `local_${user.id}` };
       saveSession(session);
@@ -293,6 +309,13 @@ window.CafeAPI = (function () {
   }
 
   function logout() {
+    const session = loadSession();
+    if (isRemoteConfigured() && session && session.token) {
+      remotePost({
+        action: "logout",
+        token: session.token
+      }).catch(() => {});
+    }
     saveSession(null);
   }
 
@@ -435,22 +458,29 @@ window.CafeAPI = (function () {
           : outbox;
 
       if (myOps.length > 0 && session && session.token) {
+        const MAX_BATCH = 25;
+        const batchOps = myOps.slice(0, MAX_BATCH);
+        const remainingMine = myOps.slice(MAX_BATCH);
+        const nextOutbox = remainingMine.concat(otherOps);
         const res = await remotePost({
           action: "syncBatch",
           token: session.token,
-          operations: myOps.map((entry) => entry.op)
+          operations: batchOps.map((entry) => entry.op)
         });
-        saveOutbox(otherOps);
+        saveOutbox(nextOutbox);
         if (res.data) {
-          const mergedAfter = hydrateAvatars(mergePendingIntoServerData(res.data, otherOps));
+          const mergedAfter = hydrateAvatars(mergePendingIntoServerData(res.data, nextOutbox));
           saveCache(mergedAfter);
           if (dataListener) dataListener(mergedAfter);
           setSyncState({
-            status: otherOps.length > 0 ? "pending" : "synced",
-            message: otherOps.length > 0 ? `${otherOps.length} pendiente${otherOps.length > 1 ? "s" : ""}` : "Sincronizado",
+            status: nextOutbox.length > 0 ? "pending" : "synced",
+            message: nextOutbox.length > 0 ? `${nextOutbox.length} pendiente${nextOutbox.length > 1 ? "s" : ""}` : "Sincronizado",
             lastSync: new Date().toISOString()
           });
           isSyncing = false;
+          if (remainingMine.length > 0) {
+            setTimeout(() => syncNow(), 150);
+          }
           return mergedAfter;
         }
       }

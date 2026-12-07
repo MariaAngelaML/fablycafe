@@ -419,22 +419,30 @@
     }
   }
 
-  function showWaterReminder() {
-    const root = document.getElementById("toast-root");
-    if (!root) return;
-    const el = document.createElement("div");
-    el.className = "toast water-toast";
-    el.innerHTML = `
-      <span class="water-toast-icon">${window.CafeIcons.ui.water}</span>
-      <span>Recuerda servir un vaso de agua junto a tu café para disfrutar mejor cada nota.</span>
+  function preserveModalScroll(sheet, renderFn) {
+    const prevBody = sheet && sheet.querySelector(".modal-body");
+    const savedScrollTop = prevBody ? prevBody.scrollTop : 0;
+    renderFn();
+    const nextBody = sheet && sheet.querySelector(".modal-body");
+    if (nextBody && savedScrollTop > 0) {
+      nextBody.scrollTop = savedScrollTop;
+    }
+  }
+
+  function showWaterReminder(headingText) {
+    const html = `
+      <div class="water-modal-body">
+        <div class="water-modal-icon" aria-hidden="true">${window.CafeIcons.ui.water}</div>
+        <h2 class="water-modal-title">${escapeHtml(headingText || "¡Preparación guardada!")}</h2>
+        <p class="water-modal-text">
+          <strong>Recuerda servir un vaso de agua junto a tu café</strong> para limpiar el paladar y disfrutar mejor cada sabor.
+        </p>
+      </div>
+      <div class="modal-footer" style="justify-content:center;">
+        <button type="button" class="btn btn-primary btn-lg" data-close-modal>¡Listo, a disfrutar!</button>
+      </div>
     `;
-    el.addEventListener("click", () => el.remove());
-    root.appendChild(el);
-    setTimeout(() => {
-      el.style.opacity = "0";
-      el.style.transition = "opacity 0.3s ease";
-      setTimeout(() => el.remove(), 320);
-    }, 5500);
+    openModal(html, { narrow: true });
   }
 
   function daysSinceISO(iso) {
@@ -994,6 +1002,7 @@
       }
 
       function renderBrewSheet(sheet) {
+        preserveModalScroll(sheet, () => {
         const allMethods = getAllMethods();
         const customMethods = allMethods.filter(
           (m) => !ALL_PRESET_METHODS.some((p) => p.toLowerCase() === m.toLowerCase())
@@ -1662,6 +1671,7 @@
         `;
 
         bindBrewSheetEvents(sheet);
+        });
       }
 
       function bindBrewSheetEvents(sheet) {
@@ -2339,17 +2349,17 @@
 
             window.CafeAPI.mutate({ action: "upsertRecipe", record });
             closeModal();
-            showToast(
-              record.status === "pendiente"
-                ? "Guardada · Pendiente de catar"
-                : "Receta guardada"
-            );
-            // Recordatorio cálido de servir agua con el café al terminar la preparación
-            if (!existing) {
-              setTimeout(showWaterReminder, 350);
-            }
             state.view = "recipes";
             renderCurrentView();
+            if (!existing) {
+              showWaterReminder(
+                record.status === "pendiente"
+                  ? "Guardada · Pendiente de catar"
+                  : "¡Receta guardada!"
+              );
+            } else {
+              showToast("Preparación actualizada");
+            }
           });
         }
       }
@@ -2561,6 +2571,7 @@
     };
 
     function renderTastingSheet(sheet) {
+      preserveModalScroll(sheet, () => {
       const allFlavors = getAllFlavors();
       const allMoments = getAllMoments();
       const isExt = recipe.brewMode === "externa";
@@ -2620,6 +2631,7 @@
         closeModal();
         showToast("Cata guardada");
         renderCurrentView();
+      });
       });
     }
 
@@ -2870,6 +2882,7 @@
       };
 
       function renderSheet(sheet) {
+        preserveModalScroll(sheet, () => {
         sheet.innerHTML = `
           <div class="modal-header">
             <div>
@@ -3017,6 +3030,7 @@
           closeModal();
           showToast(existing ? "Café actualizado" : "Café registrado");
           renderCurrentView();
+        });
         });
       }
 
@@ -3384,13 +3398,13 @@
           <div class="install-banner-left">
             <span class="install-banner-logo"><img src="./LogoFabLy.jpg" alt="FabLy Café"></span>
             <div>
-              <div class="install-banner-title">Agregar FabLy Café a tu inicio</div>
-              <div class="install-banner-sub">Entra directo con un toque desde tu celular.</div>
+              <div class="install-banner-title">Instala FabLy Café</div>
+              <div class="install-banner-sub">Entra directo desde tu inicio.</div>
             </div>
           </div>
           <div class="install-banner-actions">
             <button type="button" class="btn btn-sm btn-primary" id="btn-banner-install">
-              ${state.deferredInstallPrompt ? "Instalar" : "Cómo instalar"}
+              ${state.deferredInstallPrompt ? "Instalar" : "Ver pasos"}
             </button>
             <button type="button" class="icon-btn" id="btn-banner-dismiss" aria-label="Ocultar aviso">
               ${window.CafeIcons.ui.close}

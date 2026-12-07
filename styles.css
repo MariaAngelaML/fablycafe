@@ -235,8 +235,11 @@ svg {
 .sync-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.35rem;
-  padding: 0.28rem 0.5rem;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border-radius: 999px;
   background: var(--surface-alt);
   border: 1px solid var(--border);
@@ -257,7 +260,9 @@ svg {
 
 @media (min-width: 480px) {
   .sync-pill {
-    padding: 0.28rem 0.62rem;
+    width: auto;
+    height: auto;
+    padding: 0.28rem 0.65rem;
   }
   .sync-label {
     display: inline;
@@ -339,9 +344,11 @@ svg {
 .icon-pill-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.35rem;
+  width: 36px;
   height: 36px;
-  padding: 0 0.65rem;
+  padding: 0;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -651,16 +658,38 @@ svg {
 }
 
 /* ==========================================================================
-   Filters Bar
+   Filters Bar (tono diferenciado respecto a las tarjetas de recetas)
    ========================================================================== */
 
 .filters-panel {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
   border-radius: 18px;
-  padding: 0.85rem;
-  margin-bottom: 1.15rem;
-  box-shadow: var(--shadow-sm);
+  padding: 0.9rem;
+  margin-bottom: 1.25rem;
+  box-shadow: inset 0 1px 2px rgba(48, 30, 18, 0.04);
+}
+
+.filters-panel .select-input {
+  background: var(--surface);
+  border-color: var(--border);
+  height: 42px;
+}
+
+.filters-panel .filter-toggle-pill {
+  background: var(--surface);
+}
+
+.filters-panel .filter-toggle-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.filters-panel .filter-toggle-pill.fav.active {
+  background: var(--fav-soft);
+  border-color: var(--fav);
+  color: var(--fav);
 }
 
 .filters-top-row {
@@ -673,14 +702,15 @@ svg {
 .filter-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.55rem;
-  margin-top: 0.65rem;
+  gap: 0.6rem;
+  margin-top: 0.7rem;
 }
 
 .filter-field {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  min-width: 0;
 }
 
 .filter-label {
@@ -695,6 +725,8 @@ svg {
 .text-input,
 .textarea-input {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 40px;
   padding: 0.5rem 0.75rem;
   border-radius: 11px;
@@ -1353,11 +1385,12 @@ svg {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.16rem;
+  justify-content: flex-end;
+  gap: 0.2rem;
   padding: 0.35rem 0.15rem;
   border-radius: 12px;
   font-size: 0.67rem;
+  line-height: 1.1;
   font-weight: 600;
   color: var(--text-soft);
   white-space: nowrap;
@@ -1378,9 +1411,9 @@ svg {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.16rem;
-  padding: 0 0.15rem 0.25rem;
+  justify-content: flex-end;
+  gap: 0.2rem;
+  padding: 0 0.15rem 0.35rem;
   color: var(--accent);
 }
 
@@ -1406,6 +1439,7 @@ svg {
 
 .bottom-cta-label {
   font-size: 0.67rem;
+  line-height: 1.1;
   font-weight: 700;
   color: var(--accent);
 }
@@ -1415,12 +1449,12 @@ svg {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.7rem;
-  padding: 0.75rem 0.9rem;
+  gap: 0.65rem;
+  padding: 0.72rem 0.85rem;
   margin-bottom: 1rem;
   border-radius: 16px;
   background: var(--surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
 }
 
@@ -1429,6 +1463,7 @@ svg {
   align-items: center;
   gap: 0.65rem;
   min-width: 0;
+  flex: 1;
 }
 
 .install-banner-logo {
@@ -1990,6 +2025,48 @@ svg {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.65rem;
+  align-items: start;
+}
+
+.two-col > .form-block,
+.two-col > .filter-field,
+.pour-item,
+.calc-field {
+  min-width: 0;
+}
+
+/* Tarjeta cálida recordatorio de agua tras guardar */
+.water-modal-body {
+  padding: 1.8rem 1.4rem 1.4rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.water-modal-icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  padding: 14px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.water-modal-title {
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.water-modal-text {
+  margin: 0;
+  font-size: 0.94rem;
+  color: var(--text-muted);
+  max-width: 320px;
+  line-height: 1.5;
 }
 
 .inline-add-row {
@@ -2389,6 +2466,11 @@ svg {
 
   .theme-label {
     display: inline;
+  }
+
+  .icon-pill-btn {
+    width: auto;
+    padding: 0 0.75rem;
   }
 
   .filter-grid {

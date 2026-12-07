@@ -5,8 +5,9 @@
   "use strict";
 
   const PRIMARY_METHODS = ["Chemex", "AeroPress", "Gota a gota", "Mupeco"];
-  const PERUVIAN_METHODS = ["Mupeco", "Gota a gota", "Manga de tela", "Olla"];
-  const SPECIALTY_METHODS = [
+  const OTHER_METHODS = [
+    "Manga de tela",
+    "Olla",
     "V60",
     "Kalita Wave",
     "Prensa francesa",
@@ -18,10 +19,27 @@
     "Origami",
     "Turca (Cezve)"
   ];
-  const ALL_PRESET_METHODS = [
-    ...PRIMARY_METHODS,
-    ...PERUVIAN_METHODS,
-    ...SPECIALTY_METHODS
+  const ALL_PRESET_METHODS = [...PRIMARY_METHODS, ...OTHER_METHODS];
+  const NON_POUR_REGEX = /moka|italiana|bialetti|greca|espresso|expreso|cold\s*brew|sif[oó]n|syphon|turc|cezve|ibrik|^olla$/i;
+  const PERU_METHOD_NOTES = {
+    "mupeco": "Cafetera artesanal peruana de arcilla (Cusco) que no usa papel ni mallas metálicas. Se precalienta y se preparan vertidos suaves guiados con su cucharilla de arcilla para resaltar cuerpo y dulzor.",
+    "gota a gota": "En los hogares peruanos suele prepararse en la clásica cafetera de goteo lento (tipo enlozada) logrando una esencia aromática que luego se sirve al gusto con agua caliente.",
+    "manga de tela": "Conocida también como colador de tela o chuspa, se pasa lentamente agua caliente sobre el café molido para obtener una taza con cuerpo sedoso y aceites naturales.",
+    "olla": "El café pasado tradicional de casa: se infusiona directamente en olla o tetera, se deja asentar unos minutos y se sirve o cuela suavemente."
+  };
+  const PRESET_COUNTRIES = [
+    "Perú",
+    "Colombia",
+    "Brasil",
+    "Etiopía",
+    "Kenia",
+    "Costa Rica",
+    "Guatemala",
+    "Panamá",
+    "Honduras",
+    "Ecuador",
+    "México",
+    "Ruanda"
   ];
   const QUICK_BAG_GRAMS = [250, 340, 500, 1000];
   const PRESET_FLAVORS = [
@@ -66,6 +84,8 @@
     pendingAuthCallback: null,
     deferredInstallPrompt: null,
     installDismissed: false,
+    keepAwakeEnabled: true,
+    wakeLockSentinel: null,
     timer: {
       running: false,
       startedAt: 0,
@@ -315,8 +335,94 @@
     return uniqueCaseInsensitive([...ALL_PRESET_METHODS, ...fromTags, ...fromRecipes]);
   }
 
-  function isPeruvianMethod(name) {
-    return PERUVIAN_METHODS.some((m) => m.toLowerCase() === String(name || "").trim().toLowerCase());
+  function supportsPours(methodName) {
+    const clean = String(methodName || "").trim();
+    if (!clean) return true;
+    return !NON_POUR_REGEX.test(clean);
+  }
+
+  function getPeruMethodNote(methodName) {
+    const key = String(methodName || "").trim().toLowerCase();
+    return PERU_METHOD_NOTES[key] || "";
+  }
+
+  function formatOrigin(region, country) {
+    return [String(region || "").trim(), String(country || "").trim()].filter(Boolean).join(", ");
+  }
+
+  function formatPoursSummary(pours) {
+    if (!Array.isArray(pours) || pours.length === 0) return "";
+    const nums = pours.map((n) => Number(n)).filter((n) => !isNaN(n) && n > 0);
+    if (nums.length === 0) return "";
+    const detail = nums.map((n) => `${n}`).join(" + ");
+    return `${nums.length} ${nums.length === 1 ? "vaciado" : "vaciados"} (${detail} ml)`;
+  }
+
+  // --- Mantener la pantalla encendida (Screen Wake Lock API) ---
+  function loadKeepAwakePref() {
+    try {
+      const saved = localStorage.getItem("fably_keep_awake");
+      return saved === "0" ? false : true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  async function acquireWakeLock() {
+    if (!state.keepAwakeEnabled) return;
+    if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+    if (state.wakeLockSentinel) return;
+    try {
+      const sentinel = await navigator.wakeLock.request("screen");
+      state.wakeLockSentinel = sentinel;
+      sentinel.addEventListener("release", () => {
+        if (state.wakeLockSentinel === sentinel) {
+          state.wakeLockSentinel = null;
+        }
+      });
+    } catch (_) {
+      // Silencioso en dispositivos o contextos sin soporte
+    }
+  }
+
+  async function releaseWakeLock() {
+    if (!state.wakeLockSentinel) return;
+    try {
+      await state.wakeLockSentinel.release();
+    } catch (_) {}
+    state.wakeLockSentinel = null;
+  }
+
+  function toggleKeepAwake() {
+    state.keepAwakeEnabled = !state.keepAwakeEnabled;
+    try {
+      localStorage.setItem("fably_keep_awake", state.keepAwakeEnabled ? "1" : "0");
+    } catch (_) {}
+    if (state.keepAwakeEnabled) {
+      acquireWakeLock();
+      showToast("Pantalla siempre encendida activada");
+    } else {
+      releaseWakeLock();
+      showToast("Pantalla siempre encendida desactivada");
+    }
+  }
+
+  function showWaterReminder() {
+    const root = document.getElementById("toast-root");
+    if (!root) return;
+    const el = document.createElement("div");
+    el.className = "toast water-toast";
+    el.innerHTML = `
+      <span class="water-toast-icon">${window.CafeIcons.ui.water}</span>
+      <span>Recuerda servir un vaso de agua junto a tu café para disfrutar mejor cada nota.</span>
+    `;
+    el.addEventListener("click", () => el.remove());
+    root.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = "0";
+      el.style.transition = "opacity 0.3s ease";
+      setTimeout(() => el.remove(), 320);
+    }, 5500);
   }
 
   function daysSinceISO(iso) {
@@ -734,22 +840,70 @@
           ? Math.round((Number(selectedGrinderInit.minClicks) + Number(selectedGrinderInit.maxClicks)) / 2)
           : null;
 
+      const isExternalExisting = existing && existing.brewMode === "externa";
+      const existingOriginParts =
+        existing && existing.coffeeOrigin
+          ? String(existing.coffeeOrigin)
+              .split(",")
+              .map((s) => s.trim())
+          : [];
+
       const draft = {
         id: existing ? existing.id : null,
+        brewMode: isExternalExisting ? "externa" : "propia",
+        preparedBy: existing ? existing.preparedBy || "" : "",
+        placeCity: existing ? existing.placeCity || "" : "",
         method: src.method || "Chemex",
         coffeeId: defaultCoffeeId,
         coffeeNameFallback: existing ? existing.coffeeName : "",
+        coffeeRegion: existingOriginParts[0] || "",
+        coffeeCountry: existingOriginParts[1] || "",
+        coffeeAltitude: existing ? existing.coffeeAltitude || "" : "",
+        coffeeProcess: existing ? existing.coffeeProcess || "" : "",
+        coffeeRoast: existing ? existing.coffeeRoast || "" : "",
         grinderId: defaultGrinderId,
         clicks: initClicks,
-        coffeeGrams: src.coffeeGrams != null ? Number(src.coffeeGrams) : 18,
-        ratio: src.ratio != null ? Number(src.ratio) : 16,
-        waterGrams: src.waterGrams != null ? Number(src.waterGrams) : 288,
-        temperature: src.temperature != null ? Number(src.temperature) : 93,
+        coffeeGrams:
+          isExternalExisting
+            ? existing.coffeeGrams != null
+              ? Number(existing.coffeeGrams)
+              : null
+            : src.coffeeGrams != null
+            ? Number(src.coffeeGrams)
+            : 18,
+        ratio:
+          isExternalExisting
+            ? existing.ratio != null
+              ? Number(existing.ratio)
+              : null
+            : src.ratio != null
+            ? Number(src.ratio)
+            : 16,
+        waterGrams:
+          isExternalExisting
+            ? existing.waterGrams != null
+              ? Number(existing.waterGrams)
+              : null
+            : src.waterGrams != null
+            ? Number(src.waterGrams)
+            : 288,
+        pours:
+          Array.isArray(src.pours) && src.pours.length > 0
+            ? src.pours.map((n) => Number(n)).filter((n) => !isNaN(n))
+            : [],
+        temperature:
+          isExternalExisting
+            ? existing.temperature != null
+              ? Number(existing.temperature)
+              : null
+            : src.temperature != null
+            ? Number(src.temperature)
+            : 93,
         date: existing && existing.date ? existing.date : todayISO(),
         durationSeconds: src.durationSeconds != null ? Number(src.durationSeconds) : null,
         inspiredByUser: tryFrom ? tryFrom.userName : existing ? existing.inspiredByUser || "" : "",
         // Momento 2 opcional integrado
-        includeTastingNow: existing ? existing.status === "catada" : false,
+        includeTastingNow: existing ? existing.status === "catada" : isExternalExisting,
         rating: existing && existing.rating ? Number(existing.rating) : 0,
         flavors: existing && Array.isArray(existing.flavors) ? existing.flavors.slice() : [],
         moments: existing && Array.isArray(existing.moments) ? existing.moments.slice() : [],
@@ -762,14 +916,27 @@
         draft.coffeeId && myFinishedCoffees.some((c) => c.id === draft.coffeeId)
       );
       let showCustomMethodInput = false;
+      let showMethodCultureInfo = false;
       let showInlineCoffeeForm = false;
       let showInlineGrinderForm = false;
+      let showExternalExtra = Boolean(
+        isExternalExisting &&
+          (draft.coffeeRegion ||
+            draft.coffeeCountry ||
+            draft.coffeeAltitude ||
+            draft.coffeeProcess ||
+            draft.coffeeRoast ||
+            draft.coffeeGrams ||
+            draft.waterGrams ||
+            draft.temperature)
+      );
       let lastCalcMsg = "Ajusta café, ratio o agua y los demás se calculan solos.";
 
       resetTimerState();
+      acquireWakeLock();
 
       const modalHeading = existing
-        ? "Editar preparación"
+        ? "Editar registro"
         : duplicateFrom
         ? "Repetir y ajustar"
         : tryFrom
@@ -790,13 +957,36 @@
         return state.data.grinders.filter((g) => g.userId === user.id);
       }
 
+      function distributeWaterAcrossPours(count, totalWater, coffeeGrams) {
+        if (count <= 0) return [];
+        const total = Math.max(0, Math.round(Number(totalWater) || 0));
+        if (count === 1) return [total];
+        if (total === 0) return Array(count).fill(0);
+        const bloom =
+          coffeeGrams > 0
+            ? Math.min(Math.round(coffeeGrams * 2), Math.round(total * 0.35))
+            : Math.round(total / count);
+        const rem = Math.max(0, total - bloom);
+        const restCount = count - 1;
+        const basePour = Math.floor(rem / restCount);
+        const arr = [bloom];
+        let acc = bloom;
+        for (let i = 0; i < restCount; i++) {
+          if (i === restCount - 1) arr.push(Math.max(0, total - acc));
+          else {
+            arr.push(basePour);
+            acc += basePour;
+          }
+        }
+        return arr;
+      }
+
       function renderBrewSheet(sheet) {
         const allMethods = getAllMethods();
         const customMethods = allMethods.filter(
           (m) => !ALL_PRESET_METHODS.some((p) => p.toLowerCase() === m.toLowerCase())
         );
 
-        // Si el método actual no está en los 4 principales, mostrarlo visible al principio con su ícono
         const quickRowMethods = PRIMARY_METHODS.slice();
         if (
           draft.method &&
@@ -809,9 +999,17 @@
           <button type="button" class="method-tile ${draft.method.toLowerCase() === m.toLowerCase() ? "selected" : ""}" data-select-method="${escapeHtml(m)}">
             <span class="method-tile-icon">${window.CafeIcons.getMethodIcon(m)}</span>
             <span>${escapeHtml(m)}</span>
-            ${isPeruvianMethod(m) ? `<span class="method-origin-tag">Perú</span>` : ""}
           </button>
         `;
+
+        const peruNote = getPeruMethodNote(draft.method);
+        const isExternal = draft.brewMode === "externa";
+        const canUsePours = supportsPours(draft.method);
+        const poursSum = Math.round(
+          draft.pours.reduce((sum, n) => sum + (Number(n) > 0 ? Number(n) : 0), 0)
+        );
+        const targetWater = Math.round(Number(draft.waterGrams || 0));
+        const poursDiff = targetWater - poursSum;
 
         const coffeesLive = getMyCoffeesLive();
         const activeCoffees = coffeesLive.filter((c) => c.status !== "terminado");
@@ -819,7 +1017,7 @@
         const grindersLive = getMyGrindersLive();
         const activeGrinder = grindersLive.find((g) => g.id === draft.grinderId) || null;
 
-        if (activeGrinder) {
+        if (!isExternal && activeGrinder) {
           const minC = Number(activeGrinder.minClicks);
           const maxC = Number(activeGrinder.maxClicks);
           if (draft.clicks == null || isNaN(draft.clicks)) {
@@ -838,11 +1036,77 @@
           ? `✓ Tiempo guardado en esta receta: ${formatDuration(draft.durationSeconds)}`
           : "Toca «Iniciar» al verter el agua, o escribe el tiempo abajo.";
 
+        const methodSelectorHTML = `
+          <div class="form-block">
+            <div class="form-label-row">
+              <span class="form-label">${isExternal ? "Método o tipo de café" : "Método de preparación"}</span>
+              <button type="button" class="inline-link-btn" id="btn-toggle-custom-method">
+                ${showCustomMethodInput ? "Ocultar catálogo" : "Ver todos los métodos +"}
+              </button>
+            </div>
+            <div class="method-grid">
+              ${quickRowMethods.map(renderMethodTile).join("")}
+            </div>
+
+            ${
+              peruNote
+                ? `
+              <div>
+                <button type="button" class="method-culture-toggle" id="btn-toggle-culture-info">
+                  <span class="btn-icon">${window.CafeIcons.ui.info}</span>
+                  <span>${showMethodCultureInfo ? "Ocultar nota: En Perú se toma así" : "En Perú se toma así"}</span>
+                </button>
+                ${
+                  showMethodCultureInfo
+                    ? `<div class="method-culture-box">${escapeHtml(peruNote)}</div>`
+                    : ""
+                }
+              </div>
+            `
+                : ""
+            }
+
+            ${
+              showCustomMethodInput
+                ? `
+              <div class="method-catalog-drawer">
+                <div class="method-group-label">Más métodos</div>
+                <div class="method-grid-expanded">
+                  ${OTHER_METHODS.map(renderMethodTile).join("")}
+                </div>
+
+                ${
+                  customMethods.length > 0
+                    ? `
+                  <div class="method-group-label">Métodos añadidos</div>
+                  <div class="method-grid-expanded">
+                    ${customMethods.map(renderMethodTile).join("")}
+                  </div>
+                `
+                    : ""
+                }
+
+                <div class="method-group-label">¿Usas otro método o bebida? Agrégalo con ícono automático</div>
+                <div class="inline-add-row">
+                  <input type="text" id="custom-method-input" class="text-input" placeholder="Ej: Chuspa, Hario Switch, Flat White..." maxlength="40">
+                  <button type="button" id="btn-add-custom-method" class="btn btn-primary">Usar</button>
+                </div>
+              </div>
+            `
+                : ""
+            }
+          </div>
+        `;
+
         sheet.innerHTML = `
           <div class="modal-header">
             <div>
               <h2 class="modal-title">${escapeHtml(modalHeading)}</h2>
-              <p class="modal-subtitle">Momento 1 · Registra rápido mientras preparas tu café</p>
+              <p class="modal-subtitle">${
+                isExternal
+                  ? "Registra un café de cafetería o preparado por otra persona"
+                  : "Momento 1 · Registra rápido mientras preparas tu café"
+              }</p>
             </div>
             <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">
               ${window.CafeIcons.ui.close}
@@ -852,343 +1116,525 @@
           <div class="modal-body">
             ${contextBanner ? `<div class="context-banner">${escapeHtml(contextBanner)}</div>` : ""}
 
-            <!-- 1. Método -->
-            <div class="form-block">
-              <div class="form-label-row">
-                <span class="form-label">Método de preparación</span>
-                <button type="button" class="inline-link-btn" id="btn-toggle-custom-method">
-                  ${showCustomMethodInput ? "Ocultar catálogo" : "Ver todos los métodos +"}
+            ${
+              !duplicateFrom && !tryFrom
+                ? `
+              <!-- Switch: Lo preparo yo vs Cafetería / Me lo prepararon -->
+              <div class="segmented-tabs" role="tablist" aria-label="Tipo de registro">
+                <button type="button" class="segmented-tab ${!isExternal ? "active" : ""}" data-brew-mode="propia">
+                  Lo preparo yo
+                </button>
+                <button type="button" class="segmented-tab ${isExternal ? "active" : ""}" data-brew-mode="externa">
+                  Cafetería / Me lo prepararon
                 </button>
               </div>
-              <div class="method-grid">
-                ${quickRowMethods.map(renderMethodTile).join("")}
+            `
+                : ""
+            }
+
+            ${
+              isExternal
+                ? `
+              <!-- ===== MODO EXTERNO (CAFETERÍA / ME LO PREPARARON) ===== -->
+              <div class="two-col">
+                <div class="form-block">
+                  <label class="form-label" for="ext-prepared-by">Cafetería o quién lo preparó *</label>
+                  <input type="text" id="ext-prepared-by" class="text-input" maxlength="80" placeholder="Ej: Ciclos Café, Neira, Diego..." value="${escapeHtml(draft.preparedBy)}">
+                </div>
+                <div class="form-block">
+                  <label class="form-label" for="ext-place-city">Lugar / Distrito (opcional)</label>
+                  <input type="text" id="ext-place-city" class="text-input" maxlength="60" placeholder="Ej: Barranco, Lima" value="${escapeHtml(draft.placeCity)}">
+                </div>
               </div>
 
-              ${
-                showCustomMethodInput
-                  ? `
-                <div class="method-catalog-drawer">
-                  <div class="method-group-label">Métodos peruanos y tradicionales</div>
-                  <div class="method-grid-expanded">
-                    ${PERUVIAN_METHODS.map(renderMethodTile).join("")}
-                  </div>
-
-                  <div class="method-group-label">Otros métodos</div>
-                  <div class="method-grid-expanded">
-                    ${SPECIALTY_METHODS.map(renderMethodTile).join("")}
-                  </div>
-
-                  ${
-                    customMethods.length > 0
-                      ? `
-                    <div class="method-group-label">Métodos añadidos</div>
-                    <div class="method-grid-expanded">
-                      ${customMethods.map(renderMethodTile).join("")}
-                    </div>
-                  `
-                      : ""
-                  }
-
-                  <div class="method-group-label">¿Usas otro método? Agrégalo con ícono automático</div>
-                  <div class="inline-add-row">
-                    <input type="text" id="custom-method-input" class="text-input" placeholder="Ej: Chuspa, Hario Switch, Cafetera de barro..." maxlength="40">
-                    <button type="button" id="btn-add-custom-method" class="btn btn-primary">Usar</button>
-                  </div>
+              <div class="two-col">
+                <div class="form-block">
+                  <label class="form-label" for="ext-coffee-name">Nombre del café o bebida *</label>
+                  <input type="text" id="ext-coffee-name" class="text-input" maxlength="80" placeholder="Ej: Geisha Cajamarca, Filtrado del día..." value="${escapeHtml(draft.coffeeNameFallback)}">
                 </div>
-              `
-                  : ""
-              }
-            </div>
+                <div class="form-block">
+                  <label class="form-label" for="brew-date">Fecha</label>
+                  <input type="date" id="brew-date" class="text-input tabular" value="${escapeHtml(draft.date)}">
+                </div>
+              </div>
 
-            <!-- 2. Café -->
-            <div class="form-block">
-              <div class="form-label-row">
-                <span class="form-label">Café</span>
-                <button type="button" id="btn-inline-coffee" class="inline-link-btn">
-                  ${showInlineCoffeeForm ? "Cancelar" : "+ Nuevo café"}
+              ${methodSelectorHTML}
+
+              <!-- Detalles opcionales del café o preparación si los conoces -->
+              <div class="tasting-accordion">
+                <button type="button" class="tasting-accordion-trigger" id="btn-toggle-ext-extra">
+                  <span>${showExternalExtra ? "▾" : "▸"} + Agregar más datos del café o receta (si los tienes)</span>
+                  <span class="form-hint">Opcional</span>
                 </button>
-              </div>
-
-              ${
-                showInlineCoffeeForm
-                  ? `
-                <div class="clicks-box">
-                  <input type="text" id="quick-coffee-name" class="text-input" placeholder="Nombre del café (Ej: Cajamarca Geisha)" maxlength="70">
-                  <div class="two-col">
-                    <input type="text" id="quick-coffee-altitude" class="text-input" placeholder="Altura (Ej: 1850 msnm)" maxlength="30">
-                    <input type="text" id="quick-coffee-process" class="text-input" placeholder="Proceso (Lavado, Natural...)" maxlength="35" list="quick-process-list">
-                    <datalist id="quick-process-list">
-                      ${PRESET_PROCESSES.map((p) => `<option value="${p}"></option>`).join("")}
-                    </datalist>
-                  </div>
-                  <div class="two-col">
-                    <div class="filter-field">
-                      <span class="filter-label">Bolsa (gramos)</span>
-                      <input type="number" id="quick-coffee-bag" class="text-input tabular" min="10" max="10000" step="1" placeholder="250" value="250">
+                ${
+                  showExternalExtra
+                    ? `
+                  <div class="tasting-accordion-body">
+                    <div class="two-col">
+                      <div class="form-block">
+                        <label class="form-label" for="ext-region">Región</label>
+                        <input type="text" id="ext-region" class="text-input" maxlength="60" placeholder="Ej: Cajamarca, Villa Rica" value="${escapeHtml(draft.coffeeRegion)}">
+                      </div>
+                      <div class="form-block">
+                        <label class="form-label" for="ext-country">País</label>
+                        <input type="text" id="ext-country" class="text-input" maxlength="50" list="ext-country-list" placeholder="Ej: Perú, Colombia" value="${escapeHtml(draft.coffeeCountry)}">
+                        <datalist id="ext-country-list">
+                          ${PRESET_COUNTRIES.map((p) => `<option value="${p}"></option>`).join("")}
+                        </datalist>
+                      </div>
                     </div>
-                    <div class="filter-field">
-                      <span class="filter-label">Fecha de tueste</span>
-                      <input type="date" id="quick-coffee-roast-date" class="text-input tabular">
+                    <div class="two-col">
+                      <div class="form-block">
+                        <label class="form-label" for="ext-process">Proceso</label>
+                        <input type="text" id="ext-process" class="text-input" maxlength="40" list="ext-process-list" placeholder="Lavado, Natural, Honey..." value="${escapeHtml(draft.coffeeProcess)}">
+                        <datalist id="ext-process-list">
+                          ${PRESET_PROCESSES.map((p) => `<option value="${p}"></option>`).join("")}
+                        </datalist>
+                      </div>
+                      <div class="form-block">
+                        <label class="form-label" for="ext-altitude">Altura</label>
+                        <input type="text" id="ext-altitude" class="text-input" maxlength="35" placeholder="Ej: 1850 msnm" value="${escapeHtml(draft.coffeeAltitude)}">
+                      </div>
                     </div>
-                  </div>
-                  <div class="inline-add-row">
-                    <select id="quick-coffee-roast" class="select-input">
-                      ${PRESET_ROASTS.map((r) => `<option value="${r}" ${r === "Medio-Claro" ? "selected" : ""}>Tueste: ${r}</option>`).join("")}
-                    </select>
-                    <button type="button" id="btn-save-quick-coffee" class="btn btn-primary">Guardar café</button>
-                  </div>
-                </div>
-              `
-                  : ""
-              }
-
-              ${
-                activeCoffees.length > 0
-                  ? `
-                <div class="chip-list">
-                  ${activeCoffees
-                    .map((c) => {
-                      const st = getCoffeeStock(c);
-                      const stockLabel =
-                        st && st.hasBagWeight
-                          ? `<span class="chip-sub-stock">· ${st.remainingGrams}g</span>`
-                          : "";
-                      return `
-                      <button type="button" class="choice-chip ${draft.coffeeId === c.id ? "selected" : ""}" data-select-coffee="${escapeHtml(c.id)}">
-                        <span>${escapeHtml(c.name)}</span>${stockLabel}
-                      </button>
-                    `;
-                    })
-                    .join("")}
-                </div>
-              `
-                  : `<p class="form-hint" style="margin:0;">Aún no tienes cafés activos en casa. Toca <strong>+ Nuevo café</strong> para registrar tu bolsa.</p>`
-              }
-
-              ${
-                finishedCoffees.length > 0
-                  ? `
-                <div style="margin-top:0.25rem;">
-                  <button type="button" id="btn-toggle-finished-coffees" class="inline-link-btn">
-                    ${showFinishedCoffees ? "Ocultar cafés terminados" : `Ver cafés terminados (${finishedCoffees.length})`}
-                  </button>
-                  ${
-                    showFinishedCoffees
-                      ? `
-                    <div class="chip-list" style="margin-top:0.4rem;">
-                      ${finishedCoffees
-                        .map(
-                          (c) => `
-                        <button type="button" class="choice-chip ${draft.coffeeId === c.id ? "selected" : ""}" data-select-coffee="${escapeHtml(c.id)}">
-                          <span>${escapeHtml(c.name)} (Terminado)</span>
-                        </button>
-                      `
-                        )
-                        .join("")}
+                    <div class="form-block">
+                      <label class="form-label" for="ext-roast">Nivel de tueste</label>
+                      <select id="ext-roast" class="select-input">
+                        <option value="">Sin especificar</option>
+                        ${PRESET_ROASTS.map((r) => `<option value="${r}" ${draft.coffeeRoast === r ? "selected" : ""}>${r}</option>`).join("")}
+                      </select>
                     </div>
-                  `
-                      : ""
-                  }
-                </div>
-              `
-                  : ""
-              }
-            </div>
-
-            <!-- 3. Molinillo y clics -->
-            <div class="form-block">
-              <div class="form-label-row">
-                <span class="form-label">Molinillo y molienda</span>
-                <button type="button" id="btn-inline-grinder" class="inline-link-btn">
-                  ${showInlineGrinderForm ? "Cancelar" : "+ Añadir molinillo"}
-                </button>
-              </div>
-
-              ${
-                showInlineGrinderForm
-                  ? `
-                <div class="clicks-box">
-                  <input type="text" id="quick-grinder-name" class="text-input" placeholder="Nombre (Ej: Timemore C3, 1Zpresso)" maxlength="60">
-                  <input type="text" id="quick-grinder-burr" class="text-input" placeholder="Tipo de muelas (Ej: Cerámica, Acero cónico)" maxlength="40" list="quick-burr-list">
-                  <datalist id="quick-burr-list">
-                    ${PRESET_BURRS.map((b) => `<option value="${b}"></option>`).join("")}
-                  </datalist>
-                  <div class="two-col">
-                    <div class="filter-field">
-                      <span class="filter-label">Clic mínimo</span>
-                      <input type="number" id="quick-grinder-min" class="text-input" value="0" min="0" max="500">
-                    </div>
-                    <div class="filter-field">
-                      <span class="filter-label">Clic máximo</span>
-                      <input type="number" id="quick-grinder-max" class="text-input" value="50" min="1" max="500">
+                    <div class="calc-grid">
+                      <div class="calc-field">
+                        <label class="filter-label" for="ext-coffee-g">Café (g)</label>
+                        <input type="number" id="ext-coffee-g" class="text-input tabular" step="0.5" min="1" max="500" placeholder="18" value="${draft.coffeeGrams != null ? draft.coffeeGrams : ""}">
+                      </div>
+                      <div class="calc-field">
+                        <label class="filter-label" for="ext-water-ml">Agua (ml)</label>
+                        <input type="number" id="ext-water-ml" class="text-input tabular" step="1" min="10" max="5000" placeholder="280" value="${draft.waterGrams != null ? draft.waterGrams : ""}">
+                      </div>
+                      <div class="calc-field">
+                        <label class="filter-label" for="ext-temp">Temp (°C)</label>
+                        <input type="number" id="ext-temp" class="text-input tabular" step="1" min="0" max="100" placeholder="93" value="${draft.temperature != null ? draft.temperature : ""}">
+                      </div>
                     </div>
                   </div>
-                  <button type="button" id="btn-save-quick-grinder" class="btn btn-primary">Guardar molinillo</button>
-                </div>
-              `
-                  : ""
-              }
-
-              <div class="chip-list">
-                ${grindersLive
-                  .map(
-                    (g) => `
-                  <button type="button" class="choice-chip ${draft.grinderId === g.id ? "selected" : ""}" data-select-grinder="${escapeHtml(g.id)}">
-                    ${escapeHtml(g.name)}
-                  </button>
                 `
-                  )
-                  .join("")}
-                <button type="button" class="choice-chip ${!draft.grinderId ? "soft-selected" : ""}" data-select-grinder="">
-                  Sin molinillo
+                    : ""
+                }
+              </div>
+
+              <!-- Cata directa en cafetería (o guardar pendiente) -->
+              <div class="tasting-accordion">
+                <button type="button" class="tasting-accordion-trigger" id="btn-toggle-tasting-now">
+                  <span>${draft.includeTastingNow ? "▾" : "▸"} Cata de la taza (estrellas, sabores y momento)</span>
+                  <span class="form-hint">${draft.includeTastingNow ? "Se guardará catada" : "Pendiente de catar"}</span>
                 </button>
+                ${
+                  draft.includeTastingNow
+                    ? `
+                  <div class="tasting-accordion-body">
+                    ${renderTastingFieldsHTML(draft, allFlavors, allMoments)}
+                  </div>
+                `
+                    : ""
+                }
               </div>
+            `
+                : `
+              <!-- ===== MODO PROPIO (LO PREPARO YO) ===== -->
+              ${methodSelectorHTML}
 
-              ${
-                activeGrinder
-                  ? `
-                <div class="clicks-box" style="margin-top:0.35rem;">
-                  <div class="clicks-stepper">
-                    <button type="button" class="step-btn" id="clicks-minus" aria-label="Bajar 1 clic">−</button>
-                    <div class="clicks-readout">
-                      <div class="clicks-number" id="clicks-value-display">${draft.clicks} clics</div>
-                      <div class="clicks-meta">${escapeHtml(activeGrinder.burrType || "Muelas")} · Rango ${activeGrinder.minClicks} a ${activeGrinder.maxClicks}</div>
-                    </div>
-                    <button type="button" class="step-btn" id="clicks-plus" aria-label="Subir 1 clic">+</button>
-                  </div>
-                  <input
-                    type="range"
-                    id="clicks-slider"
-                    class="range-slider"
-                    min="${Number(activeGrinder.minClicks)}"
-                    max="${Number(activeGrinder.maxClicks)}"
-                    step="1"
-                    value="${draft.clicks}"
-                    aria-label="Selector de clics"
-                  >
-                  <div class="range-limits">
-                    <span>${activeGrinder.minClicks} (más fino)</span>
-                    <span>${activeGrinder.maxClicks} (más grueso)</span>
-                  </div>
-                </div>
-              `
-                  : ""
-              }
-            </div>
-
-            <!-- 4. Calculadora bidireccional Café / Ratio / Agua -->
-            <div class="form-block">
-              <div class="form-label-row">
-                <span class="form-label">Proporción (Calculadora automática)</span>
-              </div>
-              <div class="calc-box">
-                <div class="calc-grid">
-                  <div class="calc-field">
-                    <label class="filter-label" for="calc-coffee">Café</label>
-                    <div class="calc-input-wrap">
-                      <input type="number" id="calc-coffee" class="calc-input" step="0.5" min="1" max="500" value="${draft.coffeeGrams}">
-                      <span class="calc-suffix">g</span>
-                    </div>
-                  </div>
-                  <div class="calc-field">
-                    <label class="filter-label" for="calc-ratio">Ratio</label>
-                    <div class="calc-input-wrap">
-                      <span class="calc-prefix">1:</span>
-                      <input type="number" id="calc-ratio" class="calc-input has-prefix" step="0.5" min="1" max="40" value="${draft.ratio}">
-                    </div>
-                  </div>
-                  <div class="calc-field">
-                    <label class="filter-label" for="calc-water">Agua</label>
-                    <div class="calc-input-wrap">
-                      <input type="number" id="calc-water" class="calc-input" step="1" min="10" max="5000" value="${draft.waterGrams}">
-                      <span class="calc-suffix">ml</span>
-                    </div>
-                  </div>
+              <!-- 2. Café -->
+              <div class="form-block">
+                <div class="form-label-row">
+                  <span class="form-label">Café</span>
+                  <button type="button" id="btn-inline-coffee" class="inline-link-btn">
+                    ${showInlineCoffeeForm ? "Cancelar" : "+ Nuevo café"}
+                  </button>
                 </div>
 
-                <div class="ratio-quick-row">
-                  ${QUICK_RATIOS.map(
-                    (r) => `
-                    <button type="button" class="mini-pill ${Number(draft.ratio) === r ? "active" : ""}" data-quick-ratio="${r}">1:${r}</button>
+                ${
+                  showInlineCoffeeForm
+                    ? `
+                  <div class="clicks-box">
+                    <input type="text" id="quick-coffee-name" class="text-input" placeholder="Nombre del café (Ej: Cajamarca Geisha)" maxlength="70">
+                    <div class="two-col">
+                      <input type="text" id="quick-coffee-region" class="text-input" placeholder="Región (Ej: Cajamarca, Villa Rica)" maxlength="60">
+                      <input type="text" id="quick-coffee-country" class="text-input" placeholder="País (Ej: Perú, Colombia)" maxlength="50" list="quick-country-list">
+                      <datalist id="quick-country-list">
+                        ${PRESET_COUNTRIES.map((p) => `<option value="${p}"></option>`).join("")}
+                      </datalist>
+                    </div>
+                    <div class="two-col">
+                      <input type="text" id="quick-coffee-altitude" class="text-input" placeholder="Altura (Ej: 1850 msnm)" maxlength="30">
+                      <input type="text" id="quick-coffee-process" class="text-input" placeholder="Proceso (Lavado, Natural...)" maxlength="35" list="quick-process-list">
+                      <datalist id="quick-process-list">
+                        ${PRESET_PROCESSES.map((p) => `<option value="${p}"></option>`).join("")}
+                      </datalist>
+                    </div>
+                    <div class="two-col">
+                      <div class="filter-field">
+                        <span class="filter-label">Bolsa (gramos)</span>
+                        <input type="number" id="quick-coffee-bag" class="text-input tabular" min="10" max="10000" step="1" placeholder="250" value="250">
+                      </div>
+                      <div class="filter-field">
+                        <span class="filter-label">Fecha de tueste</span>
+                        <input type="date" id="quick-coffee-roast-date" class="text-input tabular">
+                      </div>
+                    </div>
+                    <div class="inline-add-row">
+                      <select id="quick-coffee-roast" class="select-input">
+                        ${PRESET_ROASTS.map((r) => `<option value="${r}" ${r === "Medio-Claro" ? "selected" : ""}>Tueste: ${r}</option>`).join("")}
+                      </select>
+                      <button type="button" id="btn-save-quick-coffee" class="btn btn-primary">Guardar café</button>
+                    </div>
+                  </div>
+                `
+                    : ""
+                }
+
+                ${
+                  activeCoffees.length > 0
+                    ? `
+                  <div class="chip-list">
+                    ${activeCoffees
+                      .map((c) => {
+                        const st = getCoffeeStock(c);
+                        const stockLabel =
+                          st && st.hasBagWeight
+                            ? `<span class="chip-sub-stock">· ${st.remainingGrams}g</span>`
+                            : "";
+                        return `
+                        <button type="button" class="choice-chip ${draft.coffeeId === c.id ? "selected" : ""}" data-select-coffee="${escapeHtml(c.id)}">
+                          <span>${escapeHtml(c.name)}</span>${stockLabel}
+                        </button>
+                      `;
+                      })
+                      .join("")}
+                  </div>
+                `
+                    : `<p class="form-hint" style="margin:0;">Aún no tienes cafés activos en casa. Toca <strong>+ Nuevo café</strong> para registrar tu bolsa.</p>`
+                }
+
+                ${
+                  finishedCoffees.length > 0
+                    ? `
+                  <div style="margin-top:0.25rem;">
+                    <button type="button" id="btn-toggle-finished-coffees" class="inline-link-btn">
+                      ${showFinishedCoffees ? "Ocultar cafés terminados" : `Ver cafés terminados (${finishedCoffees.length})`}
+                    </button>
+                    ${
+                      showFinishedCoffees
+                        ? `
+                      <div class="chip-list" style="margin-top:0.4rem;">
+                        ${finishedCoffees
+                          .map(
+                            (c) => `
+                          <button type="button" class="choice-chip ${draft.coffeeId === c.id ? "selected" : ""}" data-select-coffee="${escapeHtml(c.id)}">
+                            <span>${escapeHtml(c.name)} (Terminado)</span>
+                          </button>
+                        `
+                          )
+                          .join("")}
+                      </div>
+                    `
+                        : ""
+                    }
+                  </div>
+                `
+                    : ""
+                }
+              </div>
+
+              <!-- 3. Molinillo y clics -->
+              <div class="form-block">
+                <div class="form-label-row">
+                  <span class="form-label">Molinillo y molienda</span>
+                  <button type="button" id="btn-inline-grinder" class="inline-link-btn">
+                    ${showInlineGrinderForm ? "Cancelar" : "+ Añadir molinillo"}
+                  </button>
+                </div>
+
+                ${
+                  showInlineGrinderForm
+                    ? `
+                  <div class="clicks-box">
+                    <input type="text" id="quick-grinder-name" class="text-input" placeholder="Nombre (Ej: Timemore C3, 1Zpresso)" maxlength="60">
+                    <input type="text" id="quick-grinder-burr" class="text-input" placeholder="Tipo de muelas (Ej: Cerámica, Acero cónico)" maxlength="40" list="quick-burr-list">
+                    <datalist id="quick-burr-list">
+                      ${PRESET_BURRS.map((b) => `<option value="${b}"></option>`).join("")}
+                    </datalist>
+                    <div class="two-col">
+                      <div class="filter-field">
+                        <span class="filter-label">Clic mínimo</span>
+                        <input type="number" id="quick-grinder-min" class="text-input" value="0" min="0" max="500">
+                      </div>
+                      <div class="filter-field">
+                        <span class="filter-label">Clic máximo</span>
+                        <input type="number" id="quick-grinder-max" class="text-input" value="50" min="1" max="500">
+                      </div>
+                    </div>
+                    <button type="button" id="btn-save-quick-grinder" class="btn btn-primary">Guardar molinillo</button>
+                  </div>
+                `
+                    : ""
+                }
+
+                <div class="chip-list">
+                  ${grindersLive
+                    .map(
+                      (g) => `
+                    <button type="button" class="choice-chip ${draft.grinderId === g.id ? "selected" : ""}" data-select-grinder="${escapeHtml(g.id)}">
+                      ${escapeHtml(g.name)}
+                    </button>
                   `
-                  ).join("")}
+                    )
+                    .join("")}
+                  <button type="button" class="choice-chip ${!draft.grinderId ? "soft-selected" : ""}" data-select-grinder="">
+                    Sin molinillo
+                  </button>
                 </div>
-                <span class="form-hint" id="calc-status-hint">${escapeHtml(lastCalcMsg)}</span>
-              </div>
-            </div>
 
-            <!-- 5. Temperatura y Fecha -->
-            <div class="two-col">
-              <div class="form-block">
-                <label class="form-label" for="brew-temp">Temperatura del agua (°C)</label>
-                <input type="number" id="brew-temp" class="text-input tabular" min="0" max="100" step="1" placeholder="93" value="${draft.temperature != null ? draft.temperature : ""}">
-                <div class="ratio-quick-row">
-                  ${QUICK_TEMPS.map(
-                    (t) => `<button type="button" class="mini-pill ${Number(draft.temperature) === t ? "active" : ""}" data-quick-temp="${t}">${t}°</button>`
-                  ).join("")}
-                </div>
-              </div>
-              <div class="form-block">
-                <label class="form-label" for="brew-date">Fecha</label>
-                <input type="date" id="brew-date" class="text-input tabular" value="${escapeHtml(draft.date)}">
-                <span class="form-hint">Se completa sola con la fecha de hoy.</span>
-              </div>
-            </div>
-
-            <!-- 6. Cronómetro claro e integrado -->
-            <div class="form-block">
-              <div class="form-label-row">
-                <span class="form-label">Tiempo de extracción (cronómetro)</span>
-              </div>
-              <div class="timer-box">
-                <div>
-                  <div class="timer-display ${state.timer.running ? "running" : ""}" id="timer-display">${formatDuration(timerSecs)}</div>
-                  <div class="timer-status-line ${state.timer.running ? "running" : draft.durationSeconds > 0 ? "saved" : ""}" id="timer-status-line">
-                    ${escapeHtml(timerStatusText)}
+                ${
+                  activeGrinder
+                    ? `
+                  <div class="clicks-box" style="margin-top:0.35rem;">
+                    <div class="clicks-stepper">
+                      <button type="button" class="step-btn" id="clicks-minus" aria-label="Bajar 1 clic">−</button>
+                      <div class="clicks-readout">
+                        <div class="clicks-number" id="clicks-value-display">${draft.clicks} clics</div>
+                        <div class="clicks-meta">${escapeHtml(activeGrinder.burrType || "Muelas")} · Rango ${activeGrinder.minClicks} a ${activeGrinder.maxClicks}</div>
+                      </div>
+                      <button type="button" class="step-btn" id="clicks-plus" aria-label="Subir 1 clic">+</button>
+                    </div>
+                    <input
+                      type="range"
+                      id="clicks-slider"
+                      class="range-slider"
+                      min="${Number(activeGrinder.minClicks)}"
+                      max="${Number(activeGrinder.maxClicks)}"
+                      step="1"
+                      value="${draft.clicks}"
+                      aria-label="Selector de clics"
+                    >
+                    <div class="range-limits">
+                      <span>${activeGrinder.minClicks} (más fino)</span>
+                      <span>${activeGrinder.maxClicks} (más grueso)</span>
+                    </div>
                   </div>
-                </div>
+                `
+                    : ""
+                }
+              </div>
 
-                <div class="timer-controls">
-                  <button type="button" class="btn btn-sm btn-primary" id="btn-timer-toggle">
-                    <span class="btn-icon">${state.timer.running ? window.CafeIcons.ui.pause : window.CafeIcons.ui.play}</span>
-                    <span>${state.timer.running ? "Pausar y guardar" : timerSecs > 0 ? "Continuar" : "Iniciar"}</span>
-                  </button>
-                  <button type="button" class="btn btn-sm btn-secondary" id="btn-timer-reset">
-                    <span class="btn-icon">${window.CafeIcons.ui.refresh}</span>
-                    <span>Volver a 00:00</span>
-                  </button>
+              <!-- 4. Calculadora bidireccional Café / Ratio / Agua -->
+              <div class="form-block">
+                <div class="form-label-row">
+                  <span class="form-label">Proporción (Calculadora automática)</span>
                 </div>
+                <div class="calc-box">
+                  <div class="calc-grid">
+                    <div class="calc-field">
+                      <label class="filter-label" for="calc-coffee">Café</label>
+                      <div class="calc-input-wrap">
+                        <input type="number" id="calc-coffee" class="calc-input" step="0.5" min="1" max="500" value="${draft.coffeeGrams}">
+                        <span class="calc-suffix">g</span>
+                      </div>
+                    </div>
+                    <div class="calc-field">
+                      <label class="filter-label" for="calc-ratio">Ratio</label>
+                      <div class="calc-input-wrap">
+                        <span class="calc-prefix">1:</span>
+                        <input type="number" id="calc-ratio" class="calc-input has-prefix" step="0.5" min="1" max="40" value="${draft.ratio}">
+                      </div>
+                    </div>
+                    <div class="calc-field">
+                      <label class="filter-label" for="calc-water">Agua</label>
+                      <div class="calc-input-wrap">
+                        <input type="number" id="calc-water" class="calc-input" step="1" min="10" max="5000" value="${draft.waterGrams}">
+                        <span class="calc-suffix">ml</span>
+                      </div>
+                    </div>
+                  </div>
 
-                <div class="timer-manual-row">
-                  <label class="timer-manual-label" for="brew-duration">¿Ya sabes cuánto tardó? Escríbelo aquí (min:seg):</label>
-                  <input type="text" id="brew-duration" class="text-input tabular timer-manual-input" placeholder="02:45" value="${draft.durationSeconds != null ? formatDuration(draft.durationSeconds) : ""}">
+                  <div class="ratio-quick-row">
+                    ${QUICK_RATIOS.map(
+                      (r) => `
+                      <button type="button" class="mini-pill ${Number(draft.ratio) === r ? "active" : ""}" data-quick-ratio="${r}">1:${r}</button>
+                    `
+                    ).join("")}
+                  </div>
+                  <span class="form-hint" id="calc-status-hint">${escapeHtml(lastCalcMsg)}</span>
                 </div>
               </div>
-            </div>
 
-            <!-- 7. Sección opcional para catar de una vez -->
-            <div class="tasting-accordion">
-              <button type="button" class="tasting-accordion-trigger" id="btn-toggle-tasting-now">
-                <span>${draft.includeTastingNow ? "▾" : "▸"} ¿Ya lo probaste? Agregar cata ahora (opcional)</span>
-                <span class="form-hint">${draft.includeTastingNow ? "Se guardará catada" : "Pendiente de catar"}</span>
-              </button>
               ${
-                draft.includeTastingNow
+                canUsePours
                   ? `
-                <div class="tasting-accordion-body">
-                  ${renderTastingFieldsHTML(draft, allFlavors, allMoments)}
+                <!-- 4B. Vaciados de agua (solo en métodos de vaciado) -->
+                <div class="form-block">
+                  <div class="form-label-row">
+                    <span class="form-label">Vaciados de agua (opcional)</span>
+                  </div>
+                  <div class="pours-box">
+                    <div class="pours-header">
+                      <div class="pours-stepper">
+                        <button type="button" class="mini-step-btn" id="pours-minus" aria-label="Menos vaciados">−</button>
+                        <span class="pours-count-label">${
+                          draft.pours.length === 0
+                            ? "Sin detallar"
+                            : `${draft.pours.length} ${draft.pours.length === 1 ? "vaciado" : "vaciados"}`
+                        }</span>
+                        <button type="button" class="mini-step-btn" id="pours-plus" aria-label="Más vaciados">+</button>
+                      </div>
+                      ${
+                        draft.pours.length > 0
+                          ? `<button type="button" class="btn btn-sm btn-soft" id="btn-pours-distribute">Repartir ${targetWater} ml</button>`
+                          : `<span class="form-hint">Toca + para registrar cada vertido en ml</span>`
+                      }
+                    </div>
+
+                    ${
+                      draft.pours.length > 0
+                        ? `
+                      <div class="pours-list">
+                        ${draft.pours
+                          .map(
+                            (ml, idx) => `
+                          <div class="pour-item">
+                            <label class="filter-label" for="pour-input-${idx}">
+                              Vaciado ${idx + 1}${idx === 0 ? " (preinf.)" : ""}
+                            </label>
+                            <div class="calc-input-wrap">
+                              <input type="number" id="pour-input-${idx}" data-pour-idx="${idx}" class="calc-input" min="0" max="3000" step="1" value="${ml || ""}" placeholder="0">
+                              <span class="calc-suffix">ml</span>
+                            </div>
+                          </div>
+                        `
+                          )
+                          .join("")}
+                      </div>
+                      <div class="pours-summary ${poursSum === targetWater && targetWater > 0 ? "matched" : ""}" id="pours-summary-line">
+                        <span>Total vaciados: ${poursSum} ml</span>
+                        <span>${
+                          targetWater > 0
+                            ? poursDiff === 0
+                              ? "✓ Coincide con el agua total"
+                              : poursDiff > 0
+                              ? `Faltan ${poursDiff} ml`
+                              : `Excede por ${Math.abs(poursDiff)} ml`
+                            : ""
+                        }</span>
+                      </div>
+                    `
+                        : ""
+                    }
+                  </div>
                 </div>
               `
                   : ""
               }
-            </div>
+
+              <!-- 5. Temperatura y Fecha -->
+              <div class="two-col">
+                <div class="form-block">
+                  <label class="form-label" for="brew-temp">Temperatura del agua (°C)</label>
+                  <input type="number" id="brew-temp" class="text-input tabular" min="0" max="100" step="1" placeholder="93" value="${draft.temperature != null ? draft.temperature : ""}">
+                  <div class="ratio-quick-row">
+                    ${QUICK_TEMPS.map(
+                      (t) => `<button type="button" class="mini-pill ${Number(draft.temperature) === t ? "active" : ""}" data-quick-temp="${t}">${t}°</button>`
+                    ).join("")}
+                  </div>
+                </div>
+                <div class="form-block">
+                  <label class="form-label" for="brew-date">Fecha</label>
+                  <input type="date" id="brew-date" class="text-input tabular" value="${escapeHtml(draft.date)}">
+                  <span class="form-hint">Se completa sola con la fecha de hoy.</span>
+                </div>
+              </div>
+
+              <!-- 6. Cronómetro claro e integrado -->
+              <div class="form-block">
+                <div class="form-label-row">
+                  <span class="form-label">Tiempo de extracción (cronómetro)</span>
+                </div>
+                <div class="timer-box">
+                  <div>
+                    <div class="timer-display ${state.timer.running ? "running" : ""}" id="timer-display">${formatDuration(timerSecs)}</div>
+                    <div class="timer-status-line ${state.timer.running ? "running" : draft.durationSeconds > 0 ? "saved" : ""}" id="timer-status-line">
+                      ${escapeHtml(timerStatusText)}
+                    </div>
+                  </div>
+
+                  <div class="timer-controls">
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-timer-toggle">
+                      <span class="btn-icon">${state.timer.running ? window.CafeIcons.ui.pause : window.CafeIcons.ui.play}</span>
+                      <span>${state.timer.running ? "Pausar y guardar" : timerSecs > 0 ? "Continuar" : "Iniciar"}</span>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-timer-reset">
+                      <span class="btn-icon">${window.CafeIcons.ui.refresh}</span>
+                      <span>Volver a 00:00</span>
+                    </button>
+                  </div>
+
+                  <div class="timer-manual-row">
+                    <label class="timer-manual-label" for="brew-duration">¿Ya sabes cuánto tardó? Escríbelo aquí (min:seg):</label>
+                    <input type="text" id="brew-duration" class="text-input tabular timer-manual-input" placeholder="02:45" value="${draft.durationSeconds != null ? formatDuration(draft.durationSeconds) : ""}">
+                  </div>
+                </div>
+              </div>
+
+              <!-- 7. Momento opcional desde el inicio (mientras baja el agua) -->
+              ${
+                !draft.includeTastingNow
+                  ? `
+                <div class="form-block">
+                  <div class="form-label-row">
+                    <span class="form-label">Momento (opcional)</span>
+                    <span class="form-hint">Puedes elegirlo ahora o al catar</span>
+                  </div>
+                  <div class="chip-list">
+                    ${allMoments
+                      .map((mo) => {
+                        const active = draft.moments.some((x) => x.toLowerCase() === mo.toLowerCase());
+                        return `
+                          <button type="button" class="choice-chip ${active ? "selected" : ""}" data-toggle-moment-m1="${escapeHtml(mo)}">
+                            ${escapeHtml(mo)}
+                          </button>
+                        `;
+                      })
+                      .join("")}
+                  </div>
+                </div>
+              `
+                  : ""
+              }
+
+              <!-- 8. Sección opcional para catar de una vez -->
+              <div class="tasting-accordion">
+                <button type="button" class="tasting-accordion-trigger" id="btn-toggle-tasting-now">
+                  <span>${draft.includeTastingNow ? "▾" : "▸"} ¿Ya lo probaste? Agregar cata ahora (opcional)</span>
+                  <span class="form-hint">${draft.includeTastingNow ? "Se guardará catada" : "Pendiente de catar"}</span>
+                </button>
+                ${
+                  draft.includeTastingNow
+                    ? `
+                  <div class="tasting-accordion-body">
+                    ${renderTastingFieldsHTML(draft, allFlavors, allMoments)}
+                  </div>
+                `
+                    : ""
+                }
+              </div>
+            `
+            }
           </div>
 
           <div class="modal-footer">
             <button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button>
             ${
               draft.includeTastingNow
-                ? `<button type="button" id="btn-save-brew-complete" class="btn btn-primary btn-lg">Guardar receta completa</button>`
+                ? `<button type="button" id="btn-save-brew-complete" class="btn btn-primary btn-lg">${isExternal ? "Guardar cata" : "Guardar receta completa"}</button>`
                 : `<button type="button" id="btn-save-brew-pending" class="btn btn-primary btn-lg">Guardar · Pendiente de catar</button>`
             }
           </div>
@@ -1200,18 +1646,83 @@
       function bindBrewSheetEvents(sheet) {
         sheet.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", closeModal));
 
-        // Método
-        sheet.querySelectorAll("[data-select-method]").forEach((btn) => {
+        const syncExternalFields = () => {
+          const pb = sheet.querySelector("#ext-prepared-by");
+          if (pb) draft.preparedBy = pb.value;
+          const pc = sheet.querySelector("#ext-place-city");
+          if (pc) draft.placeCity = pc.value;
+          const cn = sheet.querySelector("#ext-coffee-name");
+          if (cn) draft.coffeeNameFallback = cn.value;
+          const rg = sheet.querySelector("#ext-region");
+          if (rg) draft.coffeeRegion = rg.value;
+          const co = sheet.querySelector("#ext-country");
+          if (co) draft.coffeeCountry = co.value;
+          const pr = sheet.querySelector("#ext-process");
+          if (pr) draft.coffeeProcess = pr.value;
+          const al = sheet.querySelector("#ext-altitude");
+          if (al) draft.coffeeAltitude = al.value;
+          const rs = sheet.querySelector("#ext-roast");
+          if (rs) draft.coffeeRoast = rs.value;
+          const cg = sheet.querySelector("#ext-coffee-g");
+          if (cg) draft.coffeeGrams = cg.value.trim() === "" ? null : Number(cg.value);
+          const wm = sheet.querySelector("#ext-water-ml");
+          if (wm) draft.waterGrams = wm.value.trim() === "" ? null : Number(wm.value);
+          const tp = sheet.querySelector("#ext-temp");
+          if (tp) draft.temperature = tp.value.trim() === "" ? null : Number(tp.value);
+        };
+
+        // Switch: Lo preparo yo vs Cafetería / Me lo prepararon
+        sheet.querySelectorAll("[data-brew-mode]").forEach((btn) => {
           btn.addEventListener("click", () => {
-            draft.method = btn.getAttribute("data-select-method");
-            showCustomMethodInput = false;
+            syncExternalFields();
+            const nextMode = btn.getAttribute("data-brew-mode");
+            if (nextMode === draft.brewMode) return;
+            draft.brewMode = nextMode;
+            if (nextMode === "externa") {
+              draft.includeTastingNow = true;
+              if (!existing) {
+                draft.coffeeGrams = null;
+                draft.ratio = null;
+                draft.waterGrams = null;
+                draft.temperature = null;
+              }
+            } else {
+              if (draft.coffeeGrams == null) draft.coffeeGrams = 18;
+              if (draft.ratio == null) draft.ratio = 16;
+              if (draft.waterGrams == null) draft.waterGrams = 288;
+              if (draft.temperature == null) draft.temperature = 93;
+            }
             renderBrewSheet(sheet);
           });
         });
 
+        // Método
+        sheet.querySelectorAll("[data-select-method]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            syncExternalFields();
+            draft.method = btn.getAttribute("data-select-method");
+            showCustomMethodInput = false;
+            showMethodCultureInfo = false;
+            if (!supportsPours(draft.method)) {
+              draft.pours = [];
+            }
+            renderBrewSheet(sheet);
+          });
+        });
+
+        const cultureBtn = sheet.querySelector("#btn-toggle-culture-info");
+        if (cultureBtn) {
+          cultureBtn.addEventListener("click", () => {
+            syncExternalFields();
+            showMethodCultureInfo = !showMethodCultureInfo;
+            renderBrewSheet(sheet);
+          });
+        }
+
         const toggleCustomMethodBtn = sheet.querySelector("#btn-toggle-custom-method");
         if (toggleCustomMethodBtn) {
           toggleCustomMethodBtn.addEventListener("click", () => {
+            syncExternalFields();
             showCustomMethodInput = !showCustomMethodInput;
             renderBrewSheet(sheet);
             const inp = sheet.querySelector("#custom-method-input");
@@ -1222,11 +1733,14 @@
         const addCustomMethodBtn = sheet.querySelector("#btn-add-custom-method");
         if (addCustomMethodBtn) {
           const commitMethod = () => {
+            syncExternalFields();
             const val = sheet.querySelector("#custom-method-input").value.trim();
             if (!val) return;
             draft.method = val;
             persistCustomTag("method", val);
             showCustomMethodInput = false;
+            showMethodCultureInfo = false;
+            if (!supportsPours(draft.method)) draft.pours = [];
             renderBrewSheet(sheet);
           };
           addCustomMethodBtn.addEventListener("click", commitMethod);
@@ -1238,324 +1752,346 @@
           });
         }
 
-        // Café
-        sheet.querySelectorAll("[data-select-coffee]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            draft.coffeeId = btn.getAttribute("data-select-coffee");
-            renderBrewSheet(sheet);
-          });
-        });
-
-        const toggleFinBtn = sheet.querySelector("#btn-toggle-finished-coffees");
-        if (toggleFinBtn) {
-          toggleFinBtn.addEventListener("click", () => {
-            showFinishedCoffees = !showFinishedCoffees;
+        const extExtraBtn = sheet.querySelector("#btn-toggle-ext-extra");
+        if (extExtraBtn) {
+          extExtraBtn.addEventListener("click", () => {
+            syncExternalFields();
+            showExternalExtra = !showExternalExtra;
             renderBrewSheet(sheet);
           });
         }
 
-        const inlineCoffeeBtn = sheet.querySelector("#btn-inline-coffee");
-        if (inlineCoffeeBtn) {
-          inlineCoffeeBtn.addEventListener("click", () => {
-            showInlineCoffeeForm = !showInlineCoffeeForm;
-            renderBrewSheet(sheet);
+        // Fecha (presente en ambos modos)
+        const dateInp = sheet.querySelector("#brew-date");
+        if (dateInp) {
+          dateInp.addEventListener("change", () => {
+            draft.date = dateInp.value || todayISO();
           });
         }
 
-        const saveQuickCoffeeBtn = sheet.querySelector("#btn-save-quick-coffee");
-        if (saveQuickCoffeeBtn) {
-          saveQuickCoffeeBtn.addEventListener("click", () => {
-            const name = sheet.querySelector("#quick-coffee-name").value.trim();
-            if (!name) {
-              showToast("Escribe el nombre del café");
-              return;
-            }
-            const bagVal = sheet.querySelector("#quick-coffee-bag").value.trim();
-            const bagGrams = bagVal !== "" && Number(bagVal) > 0 ? Number(bagVal) : null;
-            const roastDate = sheet.querySelector("#quick-coffee-roast-date").value || "";
-            const record = {
-              id: window.CafeAPI.generateId("cof"),
-              userId: user.id,
-              userName: user.name,
-              name,
-              altitude: sheet.querySelector("#quick-coffee-altitude").value.trim(),
-              process: sheet.querySelector("#quick-coffee-process").value.trim(),
-              roastLevel: sheet.querySelector("#quick-coffee-roast").value,
-              roastDate,
-              bagGrams,
-              status: "activo",
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString()
-            };
-            window.CafeAPI.mutate({ action: "upsertCoffee", record });
-            draft.coffeeId = record.id;
-            showInlineCoffeeForm = false;
-            showToast("Café añadido a tu catálogo");
-            renderBrewSheet(sheet);
-          });
-        }
-
-        // Molinillo y clics
-        sheet.querySelectorAll("[data-select-grinder]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            draft.grinderId = btn.getAttribute("data-select-grinder");
-            const g = getMyGrindersLive().find((x) => x.id === draft.grinderId);
-            draft.clicks = g ? Math.round((Number(g.minClicks) + Number(g.maxClicks)) / 2) : null;
-            renderBrewSheet(sheet);
-          });
-        });
-
-        const inlineGrinderBtn = sheet.querySelector("#btn-inline-grinder");
-        if (inlineGrinderBtn) {
-          inlineGrinderBtn.addEventListener("click", () => {
-            showInlineGrinderForm = !showInlineGrinderForm;
-            renderBrewSheet(sheet);
-          });
-        }
-
-        const saveQuickGrinderBtn = sheet.querySelector("#btn-save-quick-grinder");
-        if (saveQuickGrinderBtn) {
-          saveQuickGrinderBtn.addEventListener("click", () => {
-            const name = sheet.querySelector("#quick-grinder-name").value.trim();
-            const minClicks = Number(sheet.querySelector("#quick-grinder-min").value);
-            const maxClicks = Number(sheet.querySelector("#quick-grinder-max").value);
-            if (!name) {
-              showToast("Escribe el nombre del molinillo");
-              return;
-            }
-            if (isNaN(minClicks) || isNaN(maxClicks) || maxClicks <= minClicks) {
-              showToast("El clic máximo debe ser mayor que el mínimo");
-              return;
-            }
-            const record = {
-              id: window.CafeAPI.generateId("grn"),
-              userId: user.id,
-              userName: user.name,
-              name,
-              burrType: sheet.querySelector("#quick-grinder-burr").value.trim() || "Cerámica",
-              minClicks,
-              maxClicks,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString()
-            };
-            window.CafeAPI.mutate({ action: "upsertGrinder", record });
-            draft.grinderId = record.id;
-            draft.clicks = Math.round((minClicks + maxClicks) / 2);
-            showInlineGrinderForm = false;
-            showToast("Molinillo guardado");
-            renderBrewSheet(sheet);
-          });
-        }
-
-        const slider = sheet.querySelector("#clicks-slider");
-        const minusBtn = sheet.querySelector("#clicks-minus");
-        const plusBtn = sheet.querySelector("#clicks-plus");
-        const clicksDisplay = sheet.querySelector("#clicks-value-display");
-
-        function updateClicksUI(val) {
-          if (!slider) return;
-          const min = Number(slider.min);
-          const max = Number(slider.max);
-          const clamped = Math.min(max, Math.max(min, Math.round(val)));
-          draft.clicks = clamped;
-          slider.value = String(clamped);
-          if (clicksDisplay) clicksDisplay.textContent = `${clamped} clics`;
-        }
-
-        if (slider) {
-          slider.addEventListener("input", () => updateClicksUI(Number(slider.value)));
-        }
-        if (minusBtn) {
-          minusBtn.addEventListener("click", () => updateClicksUI((draft.clicks || 0) - 1));
-        }
-        if (plusBtn) {
-          plusBtn.addEventListener("click", () => updateClicksUI((draft.clicks || 0) + 1));
-        }
-
-        // Calculadora bidireccional Café <-> Ratio <-> Agua
-        const coffeeInp = sheet.querySelector("#calc-coffee");
-        const ratioInp = sheet.querySelector("#calc-ratio");
-        const waterInp = sheet.querySelector("#calc-water");
-        const calcHint = sheet.querySelector("#calc-status-hint");
-
-        function flashCalculated(el, msg) {
-          [coffeeInp, ratioInp, waterInp].forEach((i) => i.classList.remove("just-calculated"));
-          if (el) el.classList.add("just-calculated");
-          lastCalcMsg = msg;
-          if (calcHint) calcHint.textContent = msg;
-          sheet.querySelectorAll("[data-quick-ratio]").forEach((p) => {
-            p.classList.toggle("active", Number(p.getAttribute("data-quick-ratio")) === Number(draft.ratio));
-          });
-        }
-
-        coffeeInp.addEventListener("input", () => {
-          const c = parseFloat(coffeeInp.value);
-          if (c > 0) {
-            draft.coffeeGrams = c;
-            if (draft.ratio > 0) {
-              draft.waterGrams = Math.round(c * draft.ratio);
-              waterInp.value = String(draft.waterGrams);
-              flashCalculated(waterInp, `Agua calculada automáticamente: ${draft.waterGrams} ml`);
-            }
-          }
-        });
-
-        ratioInp.addEventListener("input", () => {
-          const r = parseFloat(ratioInp.value);
-          if (r > 0) {
-            draft.ratio = r;
-            if (draft.coffeeGrams > 0) {
-              draft.waterGrams = Math.round(draft.coffeeGrams * r);
-              waterInp.value = String(draft.waterGrams);
-              flashCalculated(waterInp, `Agua calculada automáticamente: ${draft.waterGrams} ml`);
-            }
-          }
-        });
-
-        waterInp.addEventListener("input", () => {
-          const w = parseFloat(waterInp.value);
-          if (w > 0) {
-            draft.waterGrams = w;
-            if (draft.coffeeGrams > 0) {
-              draft.ratio = round1(w / draft.coffeeGrams);
-              ratioInp.value = String(draft.ratio);
-              flashCalculated(ratioInp, `Ratio calculado automáticamente: 1:${draft.ratio}`);
-            }
-          }
-        });
-
-        sheet.querySelectorAll("[data-quick-ratio]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const r = Number(btn.getAttribute("data-quick-ratio"));
-            draft.ratio = r;
-            ratioInp.value = String(r);
-            if (draft.coffeeGrams > 0) {
-              draft.waterGrams = Math.round(draft.coffeeGrams * r);
-              waterInp.value = String(draft.waterGrams);
-              flashCalculated(waterInp, `Ratio 1:${r} · Agua calculada: ${draft.waterGrams} ml`);
-            }
-          });
-        });
-
-        // Temperatura y Fecha
-        const tempInp = sheet.querySelector("#brew-temp");
-        tempInp.addEventListener("input", () => {
-          const val = tempInp.value.trim();
-          draft.temperature = val === "" ? null : Number(val);
-          sheet.querySelectorAll("[data-quick-temp]").forEach((p) => {
-            p.classList.toggle("active", Number(p.getAttribute("data-quick-temp")) === draft.temperature);
-          });
-        });
-
-        sheet.querySelectorAll("[data-quick-temp]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const t = Number(btn.getAttribute("data-quick-temp"));
-            draft.temperature = t;
-            tempInp.value = String(t);
-            sheet.querySelectorAll("[data-quick-temp]").forEach((p) => {
-              p.classList.toggle("active", Number(p.getAttribute("data-quick-temp")) === t);
+        // Eventos del modo PROPIO
+        if (draft.brewMode !== "externa") {
+          // Café
+          sheet.querySelectorAll("[data-select-coffee]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              draft.coffeeId = btn.getAttribute("data-select-coffee");
+              renderBrewSheet(sheet);
             });
           });
-        });
 
-        const dateInp = sheet.querySelector("#brew-date");
-        dateInp.addEventListener("change", () => {
-          draft.date = dateInp.value || todayISO();
-        });
-
-        // Cronómetro integrado (pausar guarda automáticamente la duración)
-        const timerDisplay = sheet.querySelector("#timer-display");
-        const timerStatusLine = sheet.querySelector("#timer-status-line");
-        const timerToggleBtn = sheet.querySelector("#btn-timer-toggle");
-        const timerResetBtn = sheet.querySelector("#btn-timer-reset");
-        const durationInp = sheet.querySelector("#brew-duration");
-
-        function refreshTimerDisplay() {
-          const secs = getTimerSeconds();
-          if (timerDisplay) {
-            timerDisplay.textContent = formatDuration(secs);
-            timerDisplay.classList.toggle("running", state.timer.running);
+          const toggleFinBtn = sheet.querySelector("#btn-toggle-finished-coffees");
+          if (toggleFinBtn) {
+            toggleFinBtn.addEventListener("click", () => {
+              showFinishedCoffees = !showFinishedCoffees;
+              renderBrewSheet(sheet);
+            });
           }
-          if (timerToggleBtn) {
-            timerToggleBtn.innerHTML = state.timer.running
-              ? `<span class="btn-icon">${window.CafeIcons.ui.pause}</span><span>Pausar y guardar</span>`
-              : `<span class="btn-icon">${window.CafeIcons.ui.play}</span><span>${secs > 0 ? "Continuar" : "Iniciar"}</span>`;
+
+          const inlineCoffeeBtn = sheet.querySelector("#btn-inline-coffee");
+          if (inlineCoffeeBtn) {
+            inlineCoffeeBtn.addEventListener("click", () => {
+              showInlineCoffeeForm = !showInlineCoffeeForm;
+              renderBrewSheet(sheet);
+            });
           }
-          if (timerStatusLine) {
-            timerStatusLine.classList.toggle("running", state.timer.running);
-            timerStatusLine.classList.toggle("saved", !state.timer.running && draft.durationSeconds > 0);
-            if (state.timer.running) {
-              timerStatusLine.textContent = "Midiendo extracción… Al pausar se guarda automáticamente.";
-            } else if (draft.durationSeconds != null && draft.durationSeconds > 0) {
-              timerStatusLine.textContent = `✓ Tiempo guardado en esta receta: ${formatDuration(draft.durationSeconds)}`;
-            } else {
-              timerStatusLine.textContent = "Toca «Iniciar» al verter el agua, o escribe el tiempo abajo.";
+
+          const saveQuickCoffeeBtn = sheet.querySelector("#btn-save-quick-coffee");
+          if (saveQuickCoffeeBtn) {
+            saveQuickCoffeeBtn.addEventListener("click", () => {
+              const name = sheet.querySelector("#quick-coffee-name").value.trim();
+              if (!name) {
+                showToast("Escribe el nombre del café");
+                return;
+              }
+              const bagVal = sheet.querySelector("#quick-coffee-bag").value.trim();
+              const bagGrams = bagVal !== "" && Number(bagVal) > 0 ? Number(bagVal) : null;
+              const roastDate = sheet.querySelector("#quick-coffee-roast-date").value || "";
+              const record = {
+                id: window.CafeAPI.generateId("cof"),
+                userId: user.id,
+                userName: user.name,
+                name,
+                region: sheet.querySelector("#quick-coffee-region").value.trim(),
+                country: sheet.querySelector("#quick-coffee-country").value.trim(),
+                altitude: sheet.querySelector("#quick-coffee-altitude").value.trim(),
+                process: sheet.querySelector("#quick-coffee-process").value.trim(),
+                roastLevel: sheet.querySelector("#quick-coffee-roast").value,
+                roastDate,
+                bagGrams,
+                status: "activo",
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              };
+              window.CafeAPI.mutate({ action: "upsertCoffee", record });
+              draft.coffeeId = record.id;
+              showInlineCoffeeForm = false;
+              showToast("Café añadido a tu catálogo");
+              renderBrewSheet(sheet);
+            });
+          }
+
+          // Molinillo y clics
+          sheet.querySelectorAll("[data-select-grinder]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              draft.grinderId = btn.getAttribute("data-select-grinder");
+              const g = getMyGrindersLive().find((x) => x.id === draft.grinderId);
+              draft.clicks = g ? Math.round((Number(g.minClicks) + Number(g.maxClicks)) / 2) : null;
+              renderBrewSheet(sheet);
+            });
+          });
+
+          const inlineGrinderBtn = sheet.querySelector("#btn-inline-grinder");
+          if (inlineGrinderBtn) {
+            inlineGrinderBtn.addEventListener("click", () => {
+              showInlineGrinderForm = !showInlineGrinderForm;
+              renderBrewSheet(sheet);
+            });
+          }
+
+          const saveQuickGrinderBtn = sheet.querySelector("#btn-save-quick-grinder");
+          if (saveQuickGrinderBtn) {
+            saveQuickGrinderBtn.addEventListener("click", () => {
+              const name = sheet.querySelector("#quick-grinder-name").value.trim();
+              const minClicks = Number(sheet.querySelector("#quick-grinder-min").value);
+              const maxClicks = Number(sheet.querySelector("#quick-grinder-max").value);
+              if (!name) {
+                showToast("Escribe el nombre del molinillo");
+                return;
+              }
+              if (isNaN(minClicks) || isNaN(maxClicks) || maxClicks <= minClicks) {
+                showToast("El clic máximo debe ser mayor que el mínimo");
+                return;
+              }
+              const record = {
+                id: window.CafeAPI.generateId("grn"),
+                userId: user.id,
+                userName: user.name,
+                name,
+                burrType: sheet.querySelector("#quick-grinder-burr").value.trim() || "Cerámica",
+                minClicks,
+                maxClicks,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              };
+              window.CafeAPI.mutate({ action: "upsertGrinder", record });
+              draft.grinderId = record.id;
+              draft.clicks = Math.round((minClicks + maxClicks) / 2);
+              showInlineGrinderForm = false;
+              showToast("Molinillo guardado");
+              renderBrewSheet(sheet);
+            });
+          }
+
+          const slider = sheet.querySelector("#clicks-slider");
+          const minusBtn = sheet.querySelector("#clicks-minus");
+          const plusBtn = sheet.querySelector("#clicks-plus");
+          const clicksDisplay = sheet.querySelector("#clicks-value-display");
+
+          function updateClicksUI(val) {
+            if (!slider) return;
+            const min = Number(slider.min);
+            const max = Number(slider.max);
+            const clamped = Math.min(max, Math.max(min, Math.round(val)));
+            draft.clicks = clamped;
+            slider.value = String(clamped);
+            if (clicksDisplay) clicksDisplay.textContent = `${clamped} clics`;
+          }
+
+          if (slider) slider.addEventListener("input", () => updateClicksUI(Number(slider.value)));
+          if (minusBtn) minusBtn.addEventListener("click", () => updateClicksUI((draft.clicks || 0) - 1));
+          if (plusBtn) plusBtn.addEventListener("click", () => updateClicksUI((draft.clicks || 0) + 1));
+
+          // Calculadora bidireccional
+          const coffeeInp = sheet.querySelector("#calc-coffee");
+          const ratioInp = sheet.querySelector("#calc-ratio");
+          const waterInp = sheet.querySelector("#calc-water");
+          const calcHint = sheet.querySelector("#calc-status-hint");
+
+          function refreshPoursSummaryUI() {
+            const summaryEl = sheet.querySelector("#pours-summary-line");
+            const distBtn = sheet.querySelector("#btn-pours-distribute");
+            const targetW = Math.round(Number(draft.waterGrams || 0));
+            if (distBtn) distBtn.textContent = `Repartir ${targetW} ml`;
+            if (!summaryEl) return;
+            const sum = Math.round(draft.pours.reduce((s, n) => s + (Number(n) > 0 ? Number(n) : 0), 0));
+            const diff = targetW - sum;
+            summaryEl.classList.toggle("matched", sum === targetW && targetW > 0);
+            summaryEl.innerHTML = `
+              <span>Total vaciados: ${sum} ml</span>
+              <span>${
+                targetW > 0
+                  ? diff === 0
+                    ? "✓ Coincide con el agua total"
+                    : diff > 0
+                    ? `Faltan ${diff} ml`
+                    : `Excede por ${Math.abs(diff)} ml`
+                  : ""
+              }</span>
+            `;
+          }
+
+          function flashCalculated(el, msg) {
+            [coffeeInp, ratioInp, waterInp].forEach((i) => i.classList.remove("just-calculated"));
+            if (el) el.classList.add("just-calculated");
+            lastCalcMsg = msg;
+            if (calcHint) calcHint.textContent = msg;
+            sheet.querySelectorAll("[data-quick-ratio]").forEach((p) => {
+              p.classList.toggle("active", Number(p.getAttribute("data-quick-ratio")) === Number(draft.ratio));
+            });
+            refreshPoursSummaryUI();
+          }
+
+          coffeeInp.addEventListener("input", () => {
+            const c = parseFloat(coffeeInp.value);
+            if (c > 0) {
+              draft.coffeeGrams = c;
+              if (draft.ratio > 0) {
+                draft.waterGrams = Math.round(c * draft.ratio);
+                waterInp.value = String(draft.waterGrams);
+                flashCalculated(waterInp, `Agua calculada automáticamente: ${draft.waterGrams} ml`);
+              }
+            }
+          });
+
+          ratioInp.addEventListener("input", () => {
+            const r = parseFloat(ratioInp.value);
+            if (r > 0) {
+              draft.ratio = r;
+              if (draft.coffeeGrams > 0) {
+                draft.waterGrams = Math.round(draft.coffeeGrams * r);
+                waterInp.value = String(draft.waterGrams);
+                flashCalculated(waterInp, `Agua calculada automáticamente: ${draft.waterGrams} ml`);
+              }
+            }
+          });
+
+          waterInp.addEventListener("input", () => {
+            const w = parseFloat(waterInp.value);
+            if (w > 0) {
+              draft.waterGrams = w;
+              if (draft.coffeeGrams > 0) {
+                draft.ratio = round1(w / draft.coffeeGrams);
+                ratioInp.value = String(draft.ratio);
+                flashCalculated(ratioInp, `Ratio calculado automáticamente: 1:${draft.ratio}`);
+              }
+            }
+          });
+
+          sheet.querySelectorAll("[data-quick-ratio]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const r = Number(btn.getAttribute("data-quick-ratio"));
+              draft.ratio = r;
+              ratioInp.value = String(r);
+              if (draft.coffeeGrams > 0) {
+                draft.waterGrams = Math.round(draft.coffeeGrams * r);
+                waterInp.value = String(draft.waterGrams);
+                flashCalculated(waterInp, `Ratio 1:${r} · Agua calculada: ${draft.waterGrams} ml`);
+              }
+            });
+          });
+
+          // Vaciados de agua
+          const poursMinus = sheet.querySelector("#pours-minus");
+          const poursPlus = sheet.querySelector("#pours-plus");
+          const poursDistBtn = sheet.querySelector("#btn-pours-distribute");
+
+          if (poursMinus) {
+            poursMinus.addEventListener("click", () => {
+              if (draft.pours.length > 0) {
+                draft.pours.pop();
+                renderBrewSheet(sheet);
+              }
+            });
+          }
+          if (poursPlus) {
+            poursPlus.addEventListener("click", () => {
+              if (draft.pours.length < 10) {
+                const nextCount = draft.pours.length + 1;
+                if (draft.pours.length === 0) {
+                  draft.pours = distributeWaterAcrossPours(nextCount, draft.waterGrams, draft.coffeeGrams);
+                } else {
+                  const used = draft.pours.reduce((s, n) => s + (Number(n) || 0), 0);
+                  const rem = Math.max(0, Math.round((draft.waterGrams || 0) - used));
+                  draft.pours.push(rem);
+                }
+                renderBrewSheet(sheet);
+              }
+            });
+          }
+          if (poursDistBtn) {
+            poursDistBtn.addEventListener("click", () => {
+              draft.pours = distributeWaterAcrossPours(draft.pours.length, draft.waterGrams, draft.coffeeGrams);
+              renderBrewSheet(sheet);
+            });
+          }
+
+          sheet.querySelectorAll("[data-pour-idx]").forEach((inp) => {
+            inp.addEventListener("input", () => {
+              const idx = Number(inp.getAttribute("data-pour-idx"));
+              const val = inp.value.trim();
+              draft.pours[idx] = val === "" ? 0 : Math.max(0, Number(val));
+              refreshPoursSummaryUI();
+            });
+          });
+
+          // Temperatura
+          const tempInp = sheet.querySelector("#brew-temp");
+          tempInp.addEventListener("input", () => {
+            const val = tempInp.value.trim();
+            draft.temperature = val === "" ? null : Number(val);
+            sheet.querySelectorAll("[data-quick-temp]").forEach((p) => {
+              p.classList.toggle("active", Number(p.getAttribute("data-quick-temp")) === draft.temperature);
+            });
+          });
+
+          sheet.querySelectorAll("[data-quick-temp]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const t = Number(btn.getAttribute("data-quick-temp"));
+              draft.temperature = t;
+              tempInp.value = String(t);
+              sheet.querySelectorAll("[data-quick-temp]").forEach((p) => {
+                p.classList.toggle("active", Number(p.getAttribute("data-quick-temp")) === t);
+              });
+            });
+          });
+
+          // Cronómetro integrado
+          const timerDisplay = sheet.querySelector("#timer-display");
+          const timerStatusLine = sheet.querySelector("#timer-status-line");
+          const timerToggleBtn = sheet.querySelector("#btn-timer-toggle");
+          const timerResetBtn = sheet.querySelector("#btn-timer-reset");
+          const durationInp = sheet.querySelector("#brew-duration");
+
+          function refreshTimerDisplay() {
+            const secs = getTimerSeconds();
+            if (timerDisplay) {
+              timerDisplay.textContent = formatDuration(secs);
+              timerDisplay.classList.toggle("running", state.timer.running);
+            }
+            if (timerToggleBtn) {
+              timerToggleBtn.innerHTML = state.timer.running
+                ? `<span class="btn-icon">${window.CafeIcons.ui.pause}</span><span>Pausar y guardar</span>`
+                : `<span class="btn-icon">${window.CafeIcons.ui.play}</span><span>${secs > 0 ? "Continuar" : "Iniciar"}</span>`;
+            }
+            if (timerStatusLine) {
+              timerStatusLine.classList.toggle("running", state.timer.running);
+              timerStatusLine.classList.toggle("saved", !state.timer.running && draft.durationSeconds > 0);
+              if (state.timer.running) {
+                timerStatusLine.textContent = "Midiendo extracción… Al pausar se guarda automáticamente.";
+              } else if (draft.durationSeconds != null && draft.durationSeconds > 0) {
+                timerStatusLine.textContent = `✓ Tiempo guardado en esta receta: ${formatDuration(draft.durationSeconds)}`;
+              } else {
+                timerStatusLine.textContent = "Toca «Iniciar» al verter el agua, o escribe el tiempo abajo.";
+              }
             }
           }
-        }
 
-        if (state.timer.running) {
-          stopTimerInterval();
-          state.timer.intervalId = setInterval(refreshTimerDisplay, 250);
-        }
-
-        timerToggleBtn.addEventListener("click", () => {
           if (state.timer.running) {
-            state.timer.accumulatedMs += Date.now() - state.timer.startedAt;
-            state.timer.running = false;
-            stopTimerInterval();
-            const captured = getTimerSeconds();
-            if (captured > 0) {
-              draft.durationSeconds = captured;
-              durationInp.value = formatDuration(captured);
-              showToast(`Tiempo guardado: ${formatDuration(captured)}`);
-            }
-          } else {
-            state.timer.startedAt = Date.now();
-            state.timer.running = true;
             stopTimerInterval();
             state.timer.intervalId = setInterval(refreshTimerDisplay, 250);
           }
-          refreshTimerDisplay();
-        });
 
-        timerResetBtn.addEventListener("click", () => {
-          resetTimerState();
-          draft.durationSeconds = null;
-          durationInp.value = "";
-          refreshTimerDisplay();
-        });
-
-        durationInp.addEventListener("input", () => {
-          const parsed = parseDurationInput(durationInp.value);
-          draft.durationSeconds = parsed;
-          refreshTimerDisplay();
-        });
-
-        durationInp.addEventListener("change", () => {
-          const parsed = parseDurationInput(durationInp.value);
-          draft.durationSeconds = parsed;
-          if (parsed != null) durationInp.value = formatDuration(parsed);
-          refreshTimerDisplay();
-        });
-
-        // Acordeón de cata opcional
-        sheet.querySelector("#btn-toggle-tasting-now").addEventListener("click", () => {
-          draft.includeTastingNow = !draft.includeTastingNow;
-          renderBrewSheet(sheet);
-        });
-
-        if (draft.includeTastingNow) {
-          bindTastingFieldEvents(sheet, draft, () => renderBrewSheet(sheet));
-        }
-
-        // Guardar
-        const saveBtn =
-          sheet.querySelector("#btn-save-brew-pending") ||
-          sheet.querySelector("#btn-save-brew-complete");
-        if (saveBtn) {
-          saveBtn.addEventListener("click", () => {
-            // Si el cronómetro seguía corriendo al guardar, capturar ese tiempo automáticamente
+          timerToggleBtn.addEventListener("click", () => {
             if (state.timer.running) {
               state.timer.accumulatedMs += Date.now() - state.timer.startedAt;
               state.timer.running = false;
@@ -1564,10 +2100,152 @@
               if (captured > 0) {
                 draft.durationSeconds = captured;
                 durationInp.value = formatDuration(captured);
+                showToast(`Tiempo guardado: ${formatDuration(captured)}`);
+              }
+            } else {
+              acquireWakeLock();
+              state.timer.startedAt = Date.now();
+              state.timer.running = true;
+              stopTimerInterval();
+              state.timer.intervalId = setInterval(refreshTimerDisplay, 250);
+            }
+            refreshTimerDisplay();
+          });
+
+          timerResetBtn.addEventListener("click", () => {
+            resetTimerState();
+            draft.durationSeconds = null;
+            durationInp.value = "";
+            refreshTimerDisplay();
+          });
+
+          durationInp.addEventListener("input", () => {
+            const parsed = parseDurationInput(durationInp.value);
+            draft.durationSeconds = parsed;
+            refreshTimerDisplay();
+          });
+
+          durationInp.addEventListener("change", () => {
+            const parsed = parseDurationInput(durationInp.value);
+            draft.durationSeconds = parsed;
+            if (parsed != null) durationInp.value = formatDuration(parsed);
+            refreshTimerDisplay();
+          });
+
+          // Momento opcional desde el inicio (Momento 1)
+          sheet.querySelectorAll("[data-toggle-moment-m1]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const label = btn.getAttribute("data-toggle-moment-m1");
+              const idx = draft.moments.findIndex((x) => x.toLowerCase() === label.toLowerCase());
+              if (idx >= 0) draft.moments.splice(idx, 1);
+              else draft.moments.push(label);
+              renderBrewSheet(sheet);
+            });
+          });
+        }
+
+        // Acordeón de cata
+        const tastingToggle = sheet.querySelector("#btn-toggle-tasting-now");
+        if (tastingToggle) {
+          tastingToggle.addEventListener("click", () => {
+            syncExternalFields();
+            draft.includeTastingNow = !draft.includeTastingNow;
+            renderBrewSheet(sheet);
+          });
+        }
+
+        if (draft.includeTastingNow) {
+          bindTastingFieldEvents(sheet, draft, () => {
+            syncExternalFields();
+            renderBrewSheet(sheet);
+          });
+        }
+
+        // Guardar
+        const saveBtn =
+          sheet.querySelector("#btn-save-brew-pending") ||
+          sheet.querySelector("#btn-save-brew-complete");
+        if (saveBtn) {
+          saveBtn.addEventListener("click", () => {
+            syncExternalFields();
+            const isExt = draft.brewMode === "externa";
+
+            if (isExt) {
+              if (!draft.preparedBy.trim()) {
+                showToast("Indica la cafetería o quién preparó tu café");
+                return;
+              }
+              if (!draft.coffeeNameFallback.trim()) {
+                showToast("Escribe el nombre del café o bebida");
+                return;
+              }
+
+              const now = new Date().toISOString();
+              const computedRatio =
+                draft.coffeeGrams > 0 && draft.waterGrams > 0
+                  ? round1(draft.waterGrams / draft.coffeeGrams)
+                  : null;
+              const record = {
+                id: draft.id || window.CafeAPI.generateId("rec"),
+                userId: user.id,
+                userName: user.name,
+                date: draft.date || todayISO(),
+                status: draft.includeTastingNow ? "catada" : "pendiente",
+                brewMode: "externa",
+                preparedBy: draft.preparedBy.trim(),
+                placeCity: draft.placeCity.trim(),
+                method: draft.method,
+                coffeeId: "",
+                coffeeName: draft.coffeeNameFallback.trim(),
+                coffeeOrigin: formatOrigin(draft.coffeeRegion, draft.coffeeCountry),
+                coffeeAltitude: draft.coffeeAltitude.trim(),
+                coffeeRoast: draft.coffeeRoast || "",
+                coffeeProcess: draft.coffeeProcess.trim(),
+                grinderId: "",
+                grinderName: "",
+                grinderBurr: "",
+                clicks: null,
+                coffeeGrams: draft.coffeeGrams > 0 ? Number(draft.coffeeGrams) : null,
+                ratio: computedRatio,
+                waterGrams: draft.waterGrams > 0 ? Math.round(Number(draft.waterGrams)) : null,
+                pours: [],
+                temperature: draft.temperature != null && draft.temperature !== "" ? Number(draft.temperature) : null,
+                durationSeconds: null,
+                rating: draft.includeTastingNow ? Number(draft.rating || 0) : 0,
+                flavors: draft.includeTastingNow ? draft.flavors.slice() : [],
+                moments: draft.moments.slice(),
+                lovedNote: draft.includeTastingNow ? draft.lovedNote.trim() : "",
+                notes: draft.includeTastingNow ? draft.notes.trim() : "",
+                isFavorite: draft.includeTastingNow ? Boolean(draft.isFavorite) : false,
+                inspiredByUser: "",
+                createdAt: existing ? existing.createdAt : now,
+                updatedAt: now
+              };
+
+              window.CafeAPI.mutate({ action: "upsertRecipe", record });
+              closeModal();
+              showToast(record.status === "pendiente" ? "Guardada · Pendiente de catar" : "Cata guardada");
+              state.view = "recipes";
+              renderCurrentView();
+              return;
+            }
+
+            // Modo PROPIO
+            const durationInp = sheet.querySelector("#brew-duration");
+            if (state.timer.running) {
+              state.timer.accumulatedMs += Date.now() - state.timer.startedAt;
+              state.timer.running = false;
+              stopTimerInterval();
+              const captured = getTimerSeconds();
+              if (captured > 0) {
+                draft.durationSeconds = captured;
+                if (durationInp) durationInp.value = formatDuration(captured);
               }
             }
-            const parsedDur = parseDurationInput(durationInp.value);
-            if (parsedDur != null) draft.durationSeconds = parsedDur;
+            if (durationInp) {
+              const parsedDur = parseDurationInput(durationInp.value);
+              if (parsedDur != null) draft.durationSeconds = parsedDur;
+            }
 
             if (!draft.coffeeGrams || draft.coffeeGrams <= 0 || !draft.waterGrams || draft.waterGrams <= 0) {
               showToast("Ingresa gramos de café y cantidad de agua");
@@ -1577,6 +2255,9 @@
             const coffeeObj = getMyCoffeesLive().find((c) => c.id === draft.coffeeId);
             const grinderObj = getMyGrindersLive().find((g) => g.id === draft.grinderId);
             const coffeeName = coffeeObj ? coffeeObj.name : draft.coffeeNameFallback || "Café sin especificar";
+            const cleanPours = supportsPours(draft.method)
+              ? draft.pours.map((n) => Math.round(Number(n) || 0)).filter((n) => n > 0)
+              : [];
 
             const now = new Date().toISOString();
             const record = {
@@ -1585,9 +2266,14 @@
               userName: user.name,
               date: draft.date || todayISO(),
               status: draft.includeTastingNow ? "catada" : "pendiente",
+              brewMode: "propia",
+              preparedBy: "",
+              placeCity: "",
               method: draft.method,
               coffeeId: coffeeObj ? coffeeObj.id : draft.coffeeId || "",
               coffeeName,
+              coffeeOrigin: coffeeObj ? formatOrigin(coffeeObj.region, coffeeObj.country) : "",
+              coffeeAltitude: coffeeObj ? coffeeObj.altitude || "" : "",
               coffeeRoast: coffeeObj ? coffeeObj.roastLevel : "",
               coffeeProcess: coffeeObj ? coffeeObj.process : "",
               grinderId: grinderObj ? grinderObj.id : "",
@@ -1597,11 +2283,12 @@
               coffeeGrams: Number(draft.coffeeGrams),
               ratio: round1(Number(draft.ratio) || Number(draft.waterGrams) / Number(draft.coffeeGrams)),
               waterGrams: Math.round(Number(draft.waterGrams)),
+              pours: cleanPours,
               temperature: draft.temperature != null && draft.temperature !== "" ? Number(draft.temperature) : null,
               durationSeconds: draft.durationSeconds != null ? Number(draft.durationSeconds) : null,
               rating: draft.includeTastingNow ? Number(draft.rating || 0) : 0,
               flavors: draft.includeTastingNow ? draft.flavors.slice() : [],
-              moments: draft.includeTastingNow ? draft.moments.slice() : [],
+              moments: draft.moments.slice(),
               lovedNote: draft.includeTastingNow ? draft.lovedNote.trim() : "",
               notes: draft.includeTastingNow ? draft.notes.trim() : "",
               isFavorite: draft.includeTastingNow ? Boolean(draft.isFavorite) : false,
@@ -1617,6 +2304,10 @@
                 ? "Guardada · Pendiente de catar"
                 : "Receta guardada"
             );
+            // Recordatorio cálido de servir agua con el café al terminar la preparación
+            if (!existing) {
+              setTimeout(showWaterReminder, 350);
+            }
             state.view = "recipes";
             renderCurrentView();
           });
@@ -1832,9 +2523,14 @@
     function renderTastingSheet(sheet) {
       const allFlavors = getAllFlavors();
       const allMoments = getAllMoments();
+      const isExt = recipe.brewMode === "externa";
       const summaryParts = [
+        isExt && recipe.preparedBy ? `En ${recipe.preparedBy}` : "",
         recipe.method,
-        `${recipe.coffeeGrams}g / ${recipe.waterGrams}ml (1:${recipe.ratio})`,
+        recipe.coffeeGrams > 0 && recipe.waterGrams > 0
+          ? `${recipe.coffeeGrams}g / ${recipe.waterGrams}ml${recipe.ratio ? ` (1:${recipe.ratio})` : ""}`
+          : "",
+        formatPoursSummary(recipe.pours),
         recipe.clicks != null ? `${recipe.clicks} clics` : "",
         recipe.temperature != null ? `${recipe.temperature}°C` : "",
         recipe.durationSeconds != null ? formatDuration(recipe.durationSeconds) : ""
@@ -1844,7 +2540,7 @@
         <div class="modal-header">
           <div>
             <h2 class="modal-title">Catar taza · ${escapeHtml(recipe.coffeeName)}</h2>
-            <p class="modal-subtitle">Momento 2 · ¿Cómo resultó esta extracción?</p>
+            <p class="modal-subtitle">Momento 2 · ¿Cómo resultó esta taza?</p>
           </div>
           <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">
             ${window.CafeIcons.ui.close}
@@ -1852,7 +2548,11 @@
         </div>
 
         <div class="modal-body">
-          <div class="context-banner tabular">${escapeHtml(summaryParts.join(" · "))}</div>
+          ${summaryParts.length ? `<div class="context-banner tabular">${escapeHtml(summaryParts.join(" · "))}</div>` : ""}
+          <div class="water-reminder-strip">
+            <span class="btn-icon">${window.CafeIcons.ui.water}</span>
+            <span>Recuerda servir un vaso de agua junto a tu café para limpiar el paladar.</span>
+          </div>
           ${renderTastingFieldsHTML(draft, allFlavors, allMoments)}
         </div>
 
@@ -1894,6 +2594,21 @@
     const mine = isOwner(recipe);
     const coffeeMeta = state.data.coffees.find((c) => c.id === recipe.coffeeId);
     const grinderMeta = state.data.grinders.find((g) => g.id === recipe.grinderId);
+    const isExt = recipe.brewMode === "externa";
+    const poursText = formatPoursSummary(recipe.pours);
+    const originText =
+      (coffeeMeta && formatOrigin(coffeeMeta.region, coffeeMeta.country)) ||
+      recipe.coffeeOrigin ||
+      "";
+    const altText = (coffeeMeta && coffeeMeta.altitude) || recipe.coffeeAltitude || "";
+    const procText = (coffeeMeta && coffeeMeta.process) || recipe.coffeeProcess || "";
+    const roastText = (coffeeMeta && coffeeMeta.roastLevel) || recipe.coffeeRoast || "";
+    const hasMetrics =
+      recipe.coffeeGrams > 0 ||
+      recipe.waterGrams > 0 ||
+      recipe.clicks != null ||
+      recipe.temperature != null ||
+      recipe.durationSeconds != null;
 
     const html = `
       <div class="modal-header">
@@ -1911,46 +2626,66 @@
 
       <div class="modal-body">
         ${
+          isExt && recipe.preparedBy
+            ? `
+          <div class="external-place-pill">
+            <span class="btn-icon">${window.CafeIcons.ui.store}</span>
+            <span>Preparado por ${escapeHtml(recipe.preparedBy)}${recipe.placeCity ? ` · ${escapeHtml(recipe.placeCity)}` : ""}</span>
+          </div>
+        `
+            : ""
+        }
+
+        ${
           recipe.status === "pendiente"
             ? `<div class="pending-banner" style="margin:0;"><span>Esta preparación está pendiente de catar.</span></div>`
             : ""
         }
 
-        <div class="metrics-strip">
-          <div class="metric-item">
-            <span class="metric-label">Café</span>
-            <span class="metric-value">${recipe.coffeeGrams} g</span>
+        ${
+          hasMetrics
+            ? `
+          <div class="metrics-strip">
+            <div class="metric-item">
+              <span class="metric-label">Café</span>
+              <span class="metric-value">${recipe.coffeeGrams > 0 ? `${recipe.coffeeGrams} g` : "—"}</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Agua</span>
+              <span class="metric-value">${recipe.waterGrams > 0 ? `${recipe.waterGrams} ml` : "—"}</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Ratio</span>
+              <span class="metric-value">${recipe.ratio > 0 ? `1:${recipe.ratio}` : "—"}</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Molienda</span>
+              <span class="metric-value">${recipe.clicks != null ? `${recipe.clicks} clics` : "—"}</span>
+              <span class="metric-sub">${escapeHtml(recipe.grinderName || (isExt ? "Cafetería" : "Sin molinillo"))}</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Temperatura</span>
+              <span class="metric-value">${recipe.temperature != null ? `${recipe.temperature} °C` : "—"}</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Tiempo</span>
+              <span class="metric-value">${recipe.durationSeconds != null ? formatDuration(recipe.durationSeconds) : "—"}</span>
+            </div>
           </div>
-          <div class="metric-item">
-            <span class="metric-label">Agua</span>
-            <span class="metric-value">${recipe.waterGrams} ml</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-label">Ratio</span>
-            <span class="metric-value">1:${recipe.ratio}</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-label">Molienda</span>
-            <span class="metric-value">${recipe.clicks != null ? `${recipe.clicks} clics` : "—"}</span>
-            <span class="metric-sub">${escapeHtml(recipe.grinderName || "Sin molinillo")}</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-label">Temperatura</span>
-            <span class="metric-value">${recipe.temperature != null ? `${recipe.temperature} °C` : "—"}</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-label">Tiempo</span>
-            <span class="metric-value">${recipe.durationSeconds != null ? formatDuration(recipe.durationSeconds) : "—"}</span>
-          </div>
-        </div>
+        `
+            : ""
+        }
+
+        ${poursText ? `<div class="pours-card-line"><strong>Vaciados:</strong> ${escapeHtml(poursText)}</div>` : ""}
 
         ${
-          coffeeMeta || grinderMeta
+          originText || altText || procText || roastText || (coffeeMeta && coffeeMeta.roastDate) || grinderMeta
             ? `
           <div class="catalog-specs">
-            ${coffeeMeta && coffeeMeta.altitude ? `<span class="spec-pill">Altura: <strong>${escapeHtml(coffeeMeta.altitude)}</strong></span>` : ""}
-            ${coffeeMeta && coffeeMeta.process ? `<span class="spec-pill">Proceso: <strong>${escapeHtml(coffeeMeta.process)}</strong></span>` : ""}
-            ${coffeeMeta && coffeeMeta.roastLevel ? `<span class="spec-pill">Tueste: <strong>${escapeHtml(coffeeMeta.roastLevel)}</strong></span>` : ""}
+            ${originText ? `<span class="spec-pill">Origen: <strong>${escapeHtml(originText)}</strong></span>` : ""}
+            ${altText ? `<span class="spec-pill">Altura: <strong>${escapeHtml(altText)}</strong></span>` : ""}
+            ${procText ? `<span class="spec-pill">Proceso: <strong>${escapeHtml(procText)}</strong></span>` : ""}
+            ${roastText ? `<span class="spec-pill">Tueste: <strong>${escapeHtml(roastText)}</strong></span>` : ""}
             ${coffeeMeta && coffeeMeta.roastDate ? `<span class="spec-pill">Fecha de tueste: <strong>${escapeHtml(formatRoastFreshness(coffeeMeta.roastDate))}</strong></span>` : ""}
             ${grinderMeta && grinderMeta.burrType ? `<span class="spec-pill">Muelas: <strong>${escapeHtml(grinderMeta.burrType)}</strong> (${grinderMeta.minClicks}–${grinderMeta.maxClicks})</span>` : ""}
           </div>
@@ -2084,6 +2819,8 @@
       const user = currentUser();
       const draft = {
         name: existing ? existing.name : "",
+        region: existing ? existing.region || "" : "",
+        country: existing ? existing.country || "" : "",
         altitude: existing ? existing.altitude || "" : "",
         process: existing ? existing.process || "" : "Lavado",
         roastLevel: existing ? existing.roastLevel || "Medio-Claro" : "Medio-Claro",
@@ -2097,14 +2834,28 @@
           <div class="modal-header">
             <div>
               <h2 class="modal-title">${existing ? "Editar café" : "Registrar nuevo café"}</h2>
-              <p class="modal-subtitle">Registra tu bolsa una sola vez para llevar el control de tueste y gramos disponibles.</p>
+              <p class="modal-subtitle">Registra tu bolsa una sola vez para llevar el control de origen, tueste y gramos disponibles.</p>
             </div>
             <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">${window.CafeIcons.ui.close}</button>
           </div>
           <form id="coffee-form" class="modal-body">
             <div class="form-block">
               <label class="form-label" for="cf-name">Nombre del café *</label>
-              <input id="cf-name" class="text-input" type="text" required maxlength="80" placeholder="Ej: Cajamarca · Caturra Lavado" value="${escapeHtml(draft.name)}">
+              <input id="cf-name" class="text-input" type="text" required maxlength="80" placeholder="Ej: Finca El Paraíso · Caturra" value="${escapeHtml(draft.name)}">
+            </div>
+
+            <div class="two-col">
+              <div class="form-block">
+                <label class="form-label" for="cf-region">Región</label>
+                <input id="cf-region" class="text-input" type="text" maxlength="60" placeholder="Ej: Cajamarca, Villa Rica, Huila" value="${escapeHtml(draft.region)}">
+              </div>
+              <div class="form-block">
+                <label class="form-label" for="cf-country">País</label>
+                <input id="cf-country" class="text-input" type="text" maxlength="50" list="country-datalist" placeholder="Ej: Perú, Colombia, Etiopía" value="${escapeHtml(draft.country)}">
+                <datalist id="country-datalist">
+                  ${PRESET_COUNTRIES.map((p) => `<option value="${p}"></option>`).join("")}
+                </datalist>
+              </div>
             </div>
 
             <div class="two-col">
@@ -2167,6 +2918,8 @@
 
         const syncFields = () => {
           draft.name = sheet.querySelector("#cf-name").value;
+          draft.region = sheet.querySelector("#cf-region").value;
+          draft.country = sheet.querySelector("#cf-country").value;
           draft.altitude = sheet.querySelector("#cf-altitude").value;
           draft.process = sheet.querySelector("#cf-process").value;
           draft.roastDate = sheet.querySelector("#cf-roast-date").value || "";
@@ -2209,6 +2962,8 @@
             userId: user.id,
             userName: user.name,
             name: cleanName,
+            region: draft.region.trim(),
+            country: draft.country.trim(),
             altitude: draft.altitude.trim(),
             process: draft.process.trim(),
             roastLevel: draft.roastLevel,
@@ -2340,6 +3095,14 @@
   function renderRecipeCardHTML(r) {
     const mine = isOwner(r);
     const isPending = r.status === "pendiente";
+    const isExt = r.brewMode === "externa";
+    const poursText = formatPoursSummary(r.pours);
+    const hasMetrics =
+      r.coffeeGrams > 0 ||
+      r.waterGrams > 0 ||
+      r.clicks != null ||
+      r.temperature != null ||
+      r.durationSeconds != null;
 
     return `
       <article class="recipe-card ${isPending ? "is-pending" : ""}" data-recipe-id="${escapeHtml(r.id)}">
@@ -2377,23 +3140,42 @@
           </div>
         </div>
 
-        <div class="metrics-strip">
-          <div class="metric-item">
-            <span class="metric-label">Dosis / Agua</span>
-            <span class="metric-value">${r.coffeeGrams}g → ${r.waterGrams}ml</span>
-            <span class="metric-sub">Ratio 1:${r.ratio}</span>
+        ${
+          isExt && r.preparedBy
+            ? `
+          <div class="external-place-pill">
+            <span class="btn-icon">${window.CafeIcons.ui.store}</span>
+            <span>En ${escapeHtml(r.preparedBy)}${r.placeCity ? ` · ${escapeHtml(r.placeCity)}` : ""}</span>
           </div>
-          <div class="metric-item">
-            <span class="metric-label">Molienda</span>
-            <span class="metric-value">${r.clicks != null ? `${r.clicks} clics` : "—"}</span>
-            <span class="metric-sub">${escapeHtml(r.grinderName || "Sin especificar")}</span>
+        `
+            : ""
+        }
+
+        ${
+          hasMetrics
+            ? `
+          <div class="metrics-strip">
+            <div class="metric-item">
+              <span class="metric-label">Dosis / Agua</span>
+              <span class="metric-value">${r.coffeeGrams > 0 ? `${r.coffeeGrams}g` : "—"} → ${r.waterGrams > 0 ? `${r.waterGrams}ml` : "—"}</span>
+              <span class="metric-sub">${r.ratio > 0 ? `Ratio 1:${r.ratio}` : isExt ? "Cafetería" : "Sin ratio"}</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Molienda</span>
+              <span class="metric-value">${r.clicks != null ? `${r.clicks} clics` : "—"}</span>
+              <span class="metric-sub">${escapeHtml(r.grinderName || (isExt ? "Cafetería" : "Sin especificar"))}</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Temp / Tiempo</span>
+              <span class="metric-value">${r.temperature != null ? `${r.temperature}°C` : "—"}</span>
+              <span class="metric-sub">${r.durationSeconds != null ? formatDuration(r.durationSeconds) : "Sin tiempo"}</span>
+            </div>
           </div>
-          <div class="metric-item">
-            <span class="metric-label">Temp / Tiempo</span>
-            <span class="metric-value">${r.temperature != null ? `${r.temperature}°C` : "—"}</span>
-            <span class="metric-sub">${r.durationSeconds != null ? formatDuration(r.durationSeconds) : "Sin tiempo"}</span>
-          </div>
-        </div>
+        `
+            : ""
+        }
+
+        ${poursText ? `<div class="pours-card-line">${escapeHtml(poursText)}</div>` : ""}
 
         ${
           !isPending
@@ -2419,6 +3201,12 @@
           `
               : ""
           }
+        `
+            : r.moments && r.moments.length
+            ? `
+          <div class="tags-row">
+            ${r.moments.map((m) => `<span class="tag-chip moment">${escapeHtml(m)}</span>`).join("")}
+          </div>
         `
             : ""
         }
@@ -2898,6 +3686,7 @@
           ${stockBlock}
 
           <div class="catalog-specs">
+            ${formatOrigin(c.region, c.country) ? `<span class="spec-pill">Origen: <strong>${escapeHtml(formatOrigin(c.region, c.country))}</strong></span>` : ""}
             ${c.roastDate ? `<span class="spec-pill">Tueste: <strong>${escapeHtml(formatRoastFreshness(c.roastDate))}</strong></span>` : ""}
             ${c.altitude ? `<span class="spec-pill">Altura: <strong>${escapeHtml(c.altitude)}</strong></span>` : ""}
             ${c.process ? `<span class="spec-pill">Proceso: <strong>${escapeHtml(c.process)}</strong></span>` : ""}
@@ -3288,6 +4077,11 @@
             <span>Cambiar a Modo ${theme === "night" ? "Día" : "Noche"}</span>
           </button>
 
+          <button type="button" id="prof-awake-btn" class="btn btn-secondary">
+            <span class="btn-icon">${window.CafeIcons.ui.sun}</span>
+            <span>Pantalla encendida: ${state.keepAwakeEnabled ? "Activado" : "Desactivado"}</span>
+          </button>
+
           <button type="button" id="prof-sync-btn" class="btn btn-secondary">
             <span class="btn-icon">${window.CafeIcons.ui.refresh}</span>
             <span>Sincronizar ahora</span>
@@ -3339,6 +4133,11 @@
 
     container.querySelector("#prof-theme-btn").addEventListener("click", () => {
       toggleTheme();
+      renderProfileView(container);
+    });
+
+    container.querySelector("#prof-awake-btn").addEventListener("click", () => {
+      toggleKeepAwake();
       renderProfileView(container);
     });
 
@@ -3507,7 +4306,21 @@
       renderCurrentView();
     });
 
-    // 4. Pintar inmediatamente y sincronizar en segundo plano
+    // 4. Mantener pantalla encendida mientras esté en la página (Screen Wake Lock)
+    state.keepAwakeEnabled = loadKeepAwakePref();
+    acquireWakeLock();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") acquireWakeLock();
+    });
+    document.addEventListener(
+      "pointerdown",
+      () => {
+        if (state.keepAwakeEnabled && !state.wakeLockSentinel) acquireWakeLock();
+      },
+      { passive: true }
+    );
+
+    // 5. Pintar inmediatamente y sincronizar en segundo plano
     renderCurrentView();
     registerServiceWorker();
     window.CafeAPI.syncNow();

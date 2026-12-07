@@ -2161,6 +2161,181 @@ svg {
   to { opacity: 1; transform: translateY(0); }
 }
 
+.toast.water-toast {
+  background: var(--surface);
+  color: var(--text);
+  border: 1.5px solid var(--accent);
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-align: left;
+  padding: 0.8rem 1rem;
+}
+
+.water-toast-icon {
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+/* Vaciados de agua (Pours) */
+.pours-box {
+  padding: 0.85rem;
+  border-radius: 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.pours-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.pours-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mini-step-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mini-step-btn:hover {
+  background: var(--surface-alt);
+}
+
+.pours-count-label {
+  min-width: 78px;
+  text-align: center;
+  font-size: 0.86rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pours-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.pour-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.pours-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pours-summary.matched {
+  color: var(--success);
+}
+
+.pours-card-line {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  padding: 0.42rem 0.65rem;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Info cultural discreta por método */
+.method-culture-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+  margin-top: 0.35rem;
+}
+
+.method-culture-toggle .btn-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.method-culture-box {
+  margin-top: 0.35rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+/* Insignia cafetería / preparación externa */
+.external-place-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.68rem;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  align-self: flex-start;
+}
+
+.external-place-pill .btn-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.water-reminder-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.water-reminder-strip .btn-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+
 /* ==========================================================================
    Responsive Breakpoints (Tablet & Laptop)
    ========================================================================== */

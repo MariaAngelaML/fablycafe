@@ -69,7 +69,7 @@
       opacity: 0;
       transform-box: fill-box;
       transform-origin: center;
-      animation: sqBuildUp 0.55s cubic-bezier(0.22, 1.12, 0.36, 1) forwards;
+      animation: sqDropIn 0.56s cubic-bezier(0.22, 1.15, 0.36, 1) forwards;
     }
     .sq-1 { animation-delay: 0.15s; }
     .sq-2 { animation-delay: 0.33s; }
@@ -80,8 +80,9 @@
     .sq-7 { animation-delay: 1.32s; }
     .sq-8 { animation-delay: 1.52s; }
     .sq-9 { animation-delay: 1.72s; }
-    @keyframes sqBuildUp {
-      0% { opacity: 0; transform: translateY(20px) scale(0.72); }
+    @keyframes sqDropIn {
+      0% { opacity: 0; transform: translateY(-48px) scale(0.82); }
+      75% { opacity: 1; transform: translateY(3px) scale(1.02); }
       100% { opacity: 1; transform: translateY(0) scale(1); }
     }
     .splash-brand {

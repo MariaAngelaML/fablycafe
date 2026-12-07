@@ -21,11 +21,23 @@
   ];
   const ALL_PRESET_METHODS = [...PRIMARY_METHODS, ...OTHER_METHODS];
   const NON_POUR_REGEX = /moka|italiana|bialetti|greca|espresso|expreso|cold\s*brew|sif[oó]n|syphon|turc|cezve|ibrik|^olla$/i;
-  const PERU_METHOD_NOTES = {
-    "mupeco": "Cafetera artesanal peruana de arcilla (Cusco) que no usa papel ni mallas metálicas. Se precalienta y se preparan vertidos suaves guiados con su cucharilla de arcilla para resaltar cuerpo y dulzor.",
-    "gota a gota": "En los hogares peruanos suele prepararse en la clásica cafetera de goteo lento (tipo enlozada) logrando una esencia aromática que luego se sirve al gusto con agua caliente.",
-    "manga de tela": "Conocida también como colador de tela o chuspa, se pasa lentamente agua caliente sobre el café molido para obtener una taza con cuerpo sedoso y aceites naturales.",
-    "olla": "El café pasado tradicional de casa: se infusiona directamente en olla o tetera, se deja asentar unos minutos y se sirve o cuela suavemente."
+  const METHOD_INFO = {
+    "chemex": "Jarra de vidrio con filtro de papel grueso que entrega una taza muy limpia, brillante y aromática.",
+    "aeropress": "Extracción rápida por presión de aire; muy versátil para ajustar cuerpo e intensidad en pocos minutos.",
+    "gota a gota": "Método clásico de goteo lento por gravedad. En Perú se suele preparar en cafetera enlozada para sacar una esencia aromática y servirla al gusto con agua caliente.",
+    "mupeco": "Método 100 % peruano, elaborado en arcilla artesanal (Cusco). No usa filtros de papel ni metal, dejando pasar aceites naturales para una taza con más cuerpo y dulzor.",
+    "manga de tela": "Colador tradicional de tela de algodón; deja pasar más aceites que el papel, dando una taza sedosa y con buen cuerpo.",
+    "olla": "Infusión casera tradicional directamente en olla o tetera; rústica, aromática y con cuerpo completo.",
+    "v60": "Cono con estrías en espiral y filtro delgado; resalta acidez limpia, claridad y notas florales o frutales.",
+    "kalita wave": "Filtro de fondo plano con ondas que favorece una extracción pareja, dulce y balanceada.",
+    "prensa francesa": "Inmersión total con filtro metálico; produce una taza intensa, aceitosa y con mucho cuerpo.",
+    "cafetera moka": "Extracción por presión de vapor en cocina; café intenso, aromático y concentrado.",
+    "espresso": "Extracción rápida a alta presión; concentrado, con crema densa y gran intensidad.",
+    "cold brew": "Infusión lenta en agua fría (12–18 h); bebida muy suave, dulce y de baja acidez.",
+    "sifón": "Extracción al vacío en vidrio por presión de vapor; taza muy limpia y aromática.",
+    "clever": "Combina inmersión y filtrado por válvula; muy fácil de repetir y balanceado.",
+    "origami": "Cono plisado de cerámica que permite variar el flujo y usar filtros cónicos o de fondo plano.",
+    "turca (cezve)": "Café molido extrafino infusionado lentamente en cazuela; cuerpo denso y aroma especiado."
   };
   const PRESET_COUNTRIES = [
     "Perú",
@@ -341,9 +353,9 @@
     return !NON_POUR_REGEX.test(clean);
   }
 
-  function getPeruMethodNote(methodName) {
+  function getMethodInfo(methodName) {
     const key = String(methodName || "").trim().toLowerCase();
-    return PERU_METHOD_NOTES[key] || "";
+    return METHOD_INFO[key] || "";
   }
 
   function formatOrigin(region, country) {
@@ -916,7 +928,7 @@
         draft.coffeeId && myFinishedCoffees.some((c) => c.id === draft.coffeeId)
       );
       let showCustomMethodInput = false;
-      let showMethodCultureInfo = false;
+      let activeMethodInfoName = "";
       let showInlineCoffeeForm = false;
       let showInlineGrinderForm = false;
       let showExternalExtra = Boolean(
@@ -995,14 +1007,25 @@
           quickRowMethods[3] = draft.method;
         }
 
-        const renderMethodTile = (m) => `
-          <button type="button" class="method-tile ${draft.method.toLowerCase() === m.toLowerCase() ? "selected" : ""}" data-select-method="${escapeHtml(m)}">
-            <span class="method-tile-icon">${window.CafeIcons.getMethodIcon(m)}</span>
-            <span>${escapeHtml(m)}</span>
-          </button>
-        `;
+        const renderMethodTile = (m) => {
+          const hasInfo = Boolean(getMethodInfo(m));
+          const infoActive = activeMethodInfoName.toLowerCase() === m.toLowerCase();
+          return `
+            <div class="method-tile-wrap">
+              <button type="button" class="method-tile ${draft.method.toLowerCase() === m.toLowerCase() ? "selected" : ""}" data-select-method="${escapeHtml(m)}">
+                <span class="method-tile-icon">${window.CafeIcons.getMethodIcon(m)}</span>
+                <span>${escapeHtml(m)}</span>
+              </button>
+              ${
+                hasInfo
+                  ? `<button type="button" class="method-info-dot ${infoActive ? "active" : ""}" data-method-info="${escapeHtml(m)}" aria-label="Información sobre ${escapeHtml(m)}" title="Ver información">${window.CafeIcons.ui.info}</button>`
+                  : ""
+              }
+            </div>
+          `;
+        };
 
-        const peruNote = getPeruMethodNote(draft.method);
+        const activeInfoText = activeMethodInfoName ? getMethodInfo(activeMethodInfoName) : "";
         const isExternal = draft.brewMode === "externa";
         const canUsePours = supportsPours(draft.method);
         const poursSum = Math.round(
@@ -1049,18 +1072,16 @@
             </div>
 
             ${
-              peruNote
+              activeInfoText
                 ? `
-              <div>
-                <button type="button" class="method-culture-toggle" id="btn-toggle-culture-info">
-                  <span class="btn-icon">${window.CafeIcons.ui.info}</span>
-                  <span>${showMethodCultureInfo ? "Ocultar nota: En Perú se toma así" : "En Perú se toma así"}</span>
+              <div class="method-info-popover" role="status">
+                <div>
+                  <div class="method-info-pop-title">${escapeHtml(activeMethodInfoName)}</div>
+                  <p class="method-info-pop-body">${escapeHtml(activeInfoText)}</p>
+                </div>
+                <button type="button" class="icon-btn" id="btn-close-method-info" aria-label="Cerrar información" style="width:28px;height:28px;">
+                  ${window.CafeIcons.ui.close}
                 </button>
-                ${
-                  showMethodCultureInfo
-                    ? `<div class="method-culture-box">${escapeHtml(peruNote)}</div>`
-                    : ""
-                }
               </div>
             `
                 : ""
@@ -1702,7 +1723,7 @@
             syncExternalFields();
             draft.method = btn.getAttribute("data-select-method");
             showCustomMethodInput = false;
-            showMethodCultureInfo = false;
+            activeMethodInfoName = "";
             if (!supportsPours(draft.method)) {
               draft.pours = [];
             }
@@ -1710,11 +1731,30 @@
           });
         });
 
-        const cultureBtn = sheet.querySelector("#btn-toggle-culture-info");
-        if (cultureBtn) {
-          cultureBtn.addEventListener("click", () => {
+        // Pop-up informativo al tocar o pasar el cursor sobre el ícono ⓘ de cada método
+        sheet.querySelectorAll("[data-method-info]").forEach((btn) => {
+          const mName = btn.getAttribute("data-method-info");
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
             syncExternalFields();
-            showMethodCultureInfo = !showMethodCultureInfo;
+            activeMethodInfoName =
+              activeMethodInfoName.toLowerCase() === mName.toLowerCase() ? "" : mName;
+            renderBrewSheet(sheet);
+          });
+          btn.addEventListener("pointerenter", (e) => {
+            if (e.pointerType === "mouse" && activeMethodInfoName.toLowerCase() !== mName.toLowerCase()) {
+              syncExternalFields();
+              activeMethodInfoName = mName;
+              renderBrewSheet(sheet);
+            }
+          });
+        });
+
+        const closeMethodInfoBtn = sheet.querySelector("#btn-close-method-info");
+        if (closeMethodInfoBtn) {
+          closeMethodInfoBtn.addEventListener("click", () => {
+            syncExternalFields();
+            activeMethodInfoName = "";
             renderBrewSheet(sheet);
           });
         }
@@ -1739,7 +1779,7 @@
             draft.method = val;
             persistCustomTag("method", val);
             showCustomMethodInput = false;
-            showMethodCultureInfo = false;
+            activeMethodInfoName = "";
             if (!supportsPours(draft.method)) draft.pours = [];
             renderBrewSheet(sheet);
           };
@@ -4240,7 +4280,29 @@
     }
   }
 
+  function initSplashScreen() {
+    const splash = document.getElementById("splash-screen");
+    if (!splash) return;
+    try {
+      sessionStorage.setItem("fably_splash_seen", "1");
+    } catch (_) {}
+
+    let closed = false;
+    const dismiss = () => {
+      if (closed) return;
+      closed = true;
+      splash.classList.add("fade-out");
+      setTimeout(() => {
+        if (splash.parentNode) splash.remove();
+      }, 420);
+    };
+
+    splash.addEventListener("click", dismiss);
+    setTimeout(dismiss, 2350);
+  }
+
   function init() {
+    initSplashScreen();
     bootstrapIcons();
     applyTheme(getTheme());
 

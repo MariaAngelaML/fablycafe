@@ -2272,31 +2272,199 @@ svg {
   font-variant-numeric: tabular-nums;
 }
 
-/* Info cultural discreta por método */
-.method-culture-toggle {
+/* Info pop-up por método */
+.method-tile-wrap {
+  position: relative;
+  display: flex;
+}
+
+.method-tile-wrap .method-tile {
+  width: 100%;
+}
+
+.method-info-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  font-size: 0.78rem;
-  font-weight: 600;
+  justify-content: center;
+  color: var(--text-soft);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  padding: 2px;
+  z-index: 2;
+  transition: color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+}
+
+.method-info-dot:hover,
+.method-info-dot.active {
   color: var(--accent);
-  margin-top: 0.35rem;
+  background: var(--accent-soft);
+  transform: scale(1.08);
 }
 
-.method-culture-toggle .btn-icon {
-  width: 15px;
-  height: 15px;
+.method-info-popover {
+  margin-top: 0.45rem;
+  padding: 0.72rem 0.85rem;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1.5px solid var(--accent);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+  animation: popFadeIn 0.18s ease;
 }
 
-.method-culture-box {
-  margin-top: 0.35rem;
-  padding: 0.65rem 0.8rem;
-  border-radius: 12px;
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  font-size: 0.8rem;
+.method-info-pop-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 0.18rem;
+}
+
+.method-info-pop-body {
+  margin: 0;
+  font-size: 0.79rem;
   color: var(--text-muted);
-  line-height: 1.45;
+  line-height: 1.44;
+}
+
+@keyframes popFadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ==========================================================================
+   Pantalla de bienvenida animada (FabLy Café · construcción desde abajo)
+   ========================================================================== */
+
+.splash-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #221610;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.5rem calc(2.4rem + env(safe-area-inset-bottom, 0px));
+  transition: opacity 0.4s ease, visibility 0.4s ease;
+  cursor: pointer;
+}
+
+.splash-screen.fade-out {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.splash-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.splash-logo {
+  width: 108px;
+  height: 108px;
+  margin-bottom: 1.15rem;
+  overflow: visible;
+}
+
+.sq-anim {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sqBuildUp 0.42s cubic-bezier(0.22, 1.15, 0.36, 1) forwards;
+}
+
+.sq-1 { animation-delay: 0.06s; }
+.sq-2 { animation-delay: 0.14s; }
+.sq-3 { animation-delay: 0.22s; }
+.sq-4 { animation-delay: 0.31s; }
+.sq-5 { animation-delay: 0.39s; }
+.sq-6 { animation-delay: 0.47s; }
+.sq-7 { animation-delay: 0.56s; }
+.sq-8 { animation-delay: 0.64s; }
+.sq-9 { animation-delay: 0.72s; }
+
+@keyframes sqBuildUp {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.72);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.splash-brand {
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 1.95rem;
+  font-weight: 600;
+  color: #F2E3CE;
+  letter-spacing: -0.01em;
+  opacity: 0;
+  transform: translateY(10px);
+  animation: splashTextIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.9s forwards;
+}
+
+.splash-lab {
+  margin-top: 0.28rem;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #D49562;
+  opacity: 0;
+  transform: translateY(8px);
+  animation: splashTextIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1.18s forwards;
+}
+
+.splash-credit {
+  position: absolute;
+  bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 0.76rem;
+  font-weight: 300;
+  letter-spacing: 0.06em;
+  color: rgba(242, 227, 206, 0.62);
+  opacity: 0;
+  transform: translateY(6px);
+  animation: splashTextIn 0.45s ease 1.44s forwards;
+}
+
+@keyframes splashTextIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-anim,
+  .splash-brand,
+  .splash-lab,
+  .splash-credit {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* Insignia cafetería / preparación externa */

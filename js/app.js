@@ -72,6 +72,17 @@
     "Fin de semana"
   ];
   const PRESET_PROCESSES = ["Lavado", "Natural", "Honey", "Anaeróbico"];
+  const PRESET_VARIETIES = [
+    "Geisha",
+    "Caturra",
+    "Borbón",
+    "Typica",
+    "Catimor",
+    "Catuai",
+    "Pacamara",
+    "SL28",
+    "Blend"
+  ];
   const PRESET_ROASTS = ["Claro", "Medio-Claro", "Medio", "Medio-Oscuro", "Oscuro"];
   const PRESET_BURRS = ["Cerámica", "Acero cónico", "Acero plano"];
   const QUICK_RATIOS = [12, 14, 15, 16, 17, 18];
@@ -879,6 +890,7 @@
         method: src.method || "Chemex",
         coffeeId: defaultCoffeeId,
         coffeeNameFallback: existing ? existing.coffeeName : "",
+        coffeeVariety: existing ? existing.coffeeVariety || "" : "",
         coffeeRegion: existingOriginParts[0] || "",
         coffeeCountry: existingOriginParts[1] || "",
         coffeeAltitude: existing ? existing.coffeeAltitude || "" : "",
@@ -944,14 +956,7 @@
       let showInlineGrinderForm = false;
       let showExternalExtra = Boolean(
         isExternalExisting &&
-          (draft.coffeeRegion ||
-            draft.coffeeCountry ||
-            draft.coffeeAltitude ||
-            draft.coffeeProcess ||
-            draft.coffeeRoast ||
-            draft.coffeeGrams ||
-            draft.waterGrams ||
-            draft.temperature)
+          (draft.coffeeGrams || draft.waterGrams || draft.temperature)
       );
       let lastCalcMsg = "Ajusta café, ratio o agua y los demás se calculan solos.";
 
@@ -1169,73 +1174,86 @@
               isExternal
                 ? `
               <!-- ===== MODO EXTERNO (CAFETERÍA / ME LO PREPARARON) ===== -->
-              <div class="two-col">
+              <div class="ext-section-card">
+                <div class="ext-section-title">Cafetería y fecha</div>
                 <div class="form-block">
                   <label class="form-label" for="ext-prepared-by">Cafetería o quién lo preparó *</label>
                   <input type="text" id="ext-prepared-by" class="text-input" maxlength="80" placeholder="Ej: Ciclos Café, Neira, Diego..." value="${escapeHtml(draft.preparedBy)}">
                 </div>
-                <div class="form-block">
-                  <label class="form-label" for="ext-place-city">Lugar / Distrito (opcional)</label>
-                  <input type="text" id="ext-place-city" class="text-input" maxlength="60" placeholder="Ej: Barranco, Lima" value="${escapeHtml(draft.placeCity)}">
+                <div class="two-col">
+                  <div class="form-block">
+                    <label class="form-label" for="ext-place-city">Lugar cafetería</label>
+                    <input type="text" id="ext-place-city" class="text-input" maxlength="60" placeholder="Ej: Barranco, Lima" value="${escapeHtml(draft.placeCity)}">
+                  </div>
+                  <div class="form-block">
+                    <label class="form-label" for="brew-date">Fecha</label>
+                    <input type="date" id="brew-date" class="text-input tabular" value="${escapeHtml(draft.date)}">
+                  </div>
                 </div>
               </div>
 
-              <div class="two-col">
+              <div class="ext-section-card">
+                <div class="ext-section-title">Datos del café</div>
                 <div class="form-block">
                   <label class="form-label" for="ext-coffee-name">Nombre del café o bebida *</label>
-                  <input type="text" id="ext-coffee-name" class="text-input" maxlength="80" placeholder="Ej: Geisha Cajamarca, Filtrado del día..." value="${escapeHtml(draft.coffeeNameFallback)}">
+                  <input type="text" id="ext-coffee-name" class="text-input" maxlength="80" placeholder="Ej: Finca El Paraíso, Filtrado del día..." value="${escapeHtml(draft.coffeeNameFallback)}">
                 </div>
-                <div class="form-block">
-                  <label class="form-label" for="brew-date">Fecha</label>
-                  <input type="date" id="brew-date" class="text-input tabular" value="${escapeHtml(draft.date)}">
+                <div class="two-col">
+                  <div class="form-block">
+                    <label class="form-label" for="ext-variety">Tipo / Variedad</label>
+                    <input type="text" id="ext-variety" class="text-input" maxlength="60" list="ext-variety-list" placeholder="Ej: Geisha, Caturra..." value="${escapeHtml(draft.coffeeVariety)}">
+                    <datalist id="ext-variety-list">
+                      ${PRESET_VARIETIES.map((v) => `<option value="${v}"></option>`).join("")}
+                    </datalist>
+                  </div>
+                  <div class="form-block">
+                    <label class="form-label" for="ext-altitude">Altura (msnm)</label>
+                    <input type="text" id="ext-altitude" class="text-input" maxlength="35" placeholder="Ej: 1850 msnm" value="${escapeHtml(draft.coffeeAltitude)}">
+                  </div>
+                </div>
+                <div class="two-col">
+                  <div class="form-block">
+                    <label class="form-label" for="ext-region">Lugar / Región del café</label>
+                    <input type="text" id="ext-region" class="text-input" maxlength="60" placeholder="Ej: Cajamarca, Villa Rica" value="${escapeHtml(draft.coffeeRegion)}">
+                  </div>
+                  <div class="form-block">
+                    <label class="form-label" for="ext-country">País del café</label>
+                    <input type="text" id="ext-country" class="text-input" maxlength="50" list="ext-country-list" placeholder="Ej: Perú, Colombia" value="${escapeHtml(draft.coffeeCountry)}">
+                    <datalist id="ext-country-list">
+                      ${PRESET_COUNTRIES.map((p) => `<option value="${p}"></option>`).join("")}
+                    </datalist>
+                  </div>
+                </div>
+                <div class="two-col">
+                  <div class="form-block">
+                    <label class="form-label" for="ext-roast">Tueste</label>
+                    <select id="ext-roast" class="select-input">
+                      <option value="">Sin especificar</option>
+                      ${PRESET_ROASTS.map((r) => `<option value="${r}" ${draft.coffeeRoast === r ? "selected" : ""}>${r}</option>`).join("")}
+                    </select>
+                  </div>
+                  <div class="form-block">
+                    <label class="form-label" for="ext-process">Proceso</label>
+                    <input type="text" id="ext-process" class="text-input" maxlength="40" list="ext-process-list" placeholder="Lavado, Natural..." value="${escapeHtml(draft.coffeeProcess)}">
+                    <datalist id="ext-process-list">
+                      ${PRESET_PROCESSES.map((p) => `<option value="${p}"></option>`).join("")}
+                    </datalist>
+                  </div>
                 </div>
               </div>
 
               ${methodSelectorHTML}
 
-              <!-- Detalles opcionales del café o preparación si los conoces -->
+              <!-- Parámetros opcionales de receta si te los compartieron -->
               <div class="tasting-accordion">
                 <button type="button" class="tasting-accordion-trigger" id="btn-toggle-ext-extra">
-                  <span>${showExternalExtra ? "▾" : "▸"} + Agregar más datos del café o receta (si los tienes)</span>
+                  <span>${showExternalExtra ? "▾" : "▸"} + Agregar datos de extracción (g, agua, °C)</span>
                   <span class="form-hint">Opcional</span>
                 </button>
                 ${
                   showExternalExtra
                     ? `
                   <div class="tasting-accordion-body">
-                    <div class="two-col">
-                      <div class="form-block">
-                        <label class="form-label" for="ext-region">Región</label>
-                        <input type="text" id="ext-region" class="text-input" maxlength="60" placeholder="Ej: Cajamarca, Villa Rica" value="${escapeHtml(draft.coffeeRegion)}">
-                      </div>
-                      <div class="form-block">
-                        <label class="form-label" for="ext-country">País</label>
-                        <input type="text" id="ext-country" class="text-input" maxlength="50" list="ext-country-list" placeholder="Ej: Perú, Colombia" value="${escapeHtml(draft.coffeeCountry)}">
-                        <datalist id="ext-country-list">
-                          ${PRESET_COUNTRIES.map((p) => `<option value="${p}"></option>`).join("")}
-                        </datalist>
-                      </div>
-                    </div>
-                    <div class="two-col">
-                      <div class="form-block">
-                        <label class="form-label" for="ext-process">Proceso</label>
-                        <input type="text" id="ext-process" class="text-input" maxlength="40" list="ext-process-list" placeholder="Lavado, Natural, Honey..." value="${escapeHtml(draft.coffeeProcess)}">
-                        <datalist id="ext-process-list">
-                          ${PRESET_PROCESSES.map((p) => `<option value="${p}"></option>`).join("")}
-                        </datalist>
-                      </div>
-                      <div class="form-block">
-                        <label class="form-label" for="ext-altitude">Altura</label>
-                        <input type="text" id="ext-altitude" class="text-input" maxlength="35" placeholder="Ej: 1850 msnm" value="${escapeHtml(draft.coffeeAltitude)}">
-                      </div>
-                    </div>
-                    <div class="form-block">
-                      <label class="form-label" for="ext-roast">Nivel de tueste</label>
-                      <select id="ext-roast" class="select-input">
-                        <option value="">Sin especificar</option>
-                        ${PRESET_ROASTS.map((r) => `<option value="${r}" ${draft.coffeeRoast === r ? "selected" : ""}>${r}</option>`).join("")}
-                      </select>
-                    </div>
                     <div class="calc-grid">
                       <div class="calc-field">
                         <label class="filter-label" for="ext-coffee-g">Café (g)</label>
@@ -1687,6 +1705,8 @@
           if (pc) draft.placeCity = pc.value;
           const cn = sheet.querySelector("#ext-coffee-name");
           if (cn) draft.coffeeNameFallback = cn.value;
+          const vr = sheet.querySelector("#ext-variety");
+          if (vr) draft.coffeeVariety = vr.value;
           const rg = sheet.querySelector("#ext-region");
           if (rg) draft.coffeeRegion = rg.value;
           const co = sheet.querySelector("#ext-country");
@@ -2250,6 +2270,7 @@
                 method: draft.method,
                 coffeeId: "",
                 coffeeName: draft.coffeeNameFallback.trim(),
+                coffeeVariety: draft.coffeeVariety.trim(),
                 coffeeOrigin: formatOrigin(draft.coffeeRegion, draft.coffeeCountry),
                 coffeeAltitude: draft.coffeeAltitude.trim(),
                 coffeeRoast: draft.coffeeRoast || "",
@@ -2325,6 +2346,7 @@
               method: draft.method,
               coffeeId: coffeeObj ? coffeeObj.id : draft.coffeeId || "",
               coffeeName,
+              coffeeVariety: "",
               coffeeOrigin: coffeeObj ? formatOrigin(coffeeObj.region, coffeeObj.country) : "",
               coffeeAltitude: coffeeObj ? coffeeObj.altitude || "" : "",
               coffeeRoast: coffeeObj ? coffeeObj.roastLevel : "",
@@ -2651,6 +2673,7 @@
     const grinderMeta = state.data.grinders.find((g) => g.id === recipe.grinderId);
     const isExt = recipe.brewMode === "externa";
     const poursText = formatPoursSummary(recipe.pours);
+    const varietyText = recipe.coffeeVariety || "";
     const originText =
       (coffeeMeta && formatOrigin(coffeeMeta.region, coffeeMeta.country)) ||
       recipe.coffeeOrigin ||
@@ -2734,9 +2757,10 @@
         ${poursText ? `<div class="pours-card-line"><strong>Vaciados:</strong> ${escapeHtml(poursText)}</div>` : ""}
 
         ${
-          originText || altText || procText || roastText || (coffeeMeta && coffeeMeta.roastDate) || grinderMeta
+          varietyText || originText || altText || procText || roastText || (coffeeMeta && coffeeMeta.roastDate) || grinderMeta
             ? `
           <div class="catalog-specs">
+            ${varietyText ? `<span class="spec-pill">Variedad: <strong>${escapeHtml(varietyText)}</strong></span>` : ""}
             ${originText ? `<span class="spec-pill">Origen: <strong>${escapeHtml(originText)}</strong></span>` : ""}
             ${altText ? `<span class="spec-pill">Altura: <strong>${escapeHtml(altText)}</strong></span>` : ""}
             ${procText ? `<span class="spec-pill">Proceso: <strong>${escapeHtml(procText)}</strong></span>` : ""}
@@ -3203,6 +3227,20 @@
           <div class="external-place-pill">
             <span class="btn-icon">${window.CafeIcons.ui.store}</span>
             <span>En ${escapeHtml(r.preparedBy)}${r.placeCity ? ` · ${escapeHtml(r.placeCity)}` : ""}</span>
+          </div>
+        `
+            : ""
+        }
+
+        ${
+          isExt && (r.coffeeVariety || r.coffeeOrigin || r.coffeeAltitude || r.coffeeRoast || r.coffeeProcess)
+            ? `
+          <div class="catalog-specs">
+            ${r.coffeeVariety ? `<span class="spec-pill">Variedad: <strong>${escapeHtml(r.coffeeVariety)}</strong></span>` : ""}
+            ${r.coffeeOrigin ? `<span class="spec-pill">Origen: <strong>${escapeHtml(r.coffeeOrigin)}</strong></span>` : ""}
+            ${r.coffeeAltitude ? `<span class="spec-pill">Altura: <strong>${escapeHtml(r.coffeeAltitude)}</strong></span>` : ""}
+            ${r.coffeeRoast ? `<span class="spec-pill">Tueste: <strong>${escapeHtml(r.coffeeRoast)}</strong></span>` : ""}
+            ${r.coffeeProcess ? `<span class="spec-pill">Proceso: <strong>${escapeHtml(r.coffeeProcess)}</strong></span>` : ""}
           </div>
         `
             : ""

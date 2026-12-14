@@ -101,17 +101,11 @@ window.CafeIcons = (function () {
       </svg>`,
     "Pixapresso": `
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <rect x="7" y="2.5" width="10" height="11" rx="2.2"/>
-        <path d="M7.2 5.3h9.6" opacity="0.55"/>
-        <circle cx="9.6" cy="8.1" r="0.72" fill="currentColor" stroke="none"/>
-        <circle cx="12" cy="8.1" r="0.72" fill="currentColor" stroke="none"/>
-        <circle cx="14.4" cy="8.1" r="0.72" fill="currentColor" stroke="none"/>
-        <circle cx="9.6" cy="10.4" r="0.72" fill="currentColor" stroke="none"/>
-        <circle cx="12" cy="10.4" r="0.72" fill="currentColor" stroke="none"/>
-        <circle cx="14.4" cy="10.4" r="0.72" fill="currentColor" stroke="none"/>
-        <path d="M9.4 13.5v1.6h5.2v-1.6"/>
-        <path d="M12 15.1v1.4" opacity="0.8"/>
-        <path d="M7.6 17h8.8l-.6 3.4a1.3 1.3 0 0 1-1.28 1.1H9.48a1.3 1.3 0 0 1-1.28-1.1L7.6 17Z" fill="currentColor" fill-opacity="0.18"/>
+        <path d="M8 5.5A3.5 3.5 0 0 1 11.5 2h1A3.5 3.5 0 0 1 16 5.5v6.8H8V5.5Z"/>
+        <path d="M12.7 4.5 10.3 7.6h2l-.8 2.5 2.4-3.1h-2l.8-2.5Z" fill="currentColor" stroke="none"/>
+        <path d="M12 12.3v1.9"/>
+        <path d="M8 15.8h7.6v2.7a2.8 2.8 0 0 1-2.8 2.8h-2A2.8 2.8 0 0 1 8 18.5v-2.7Z" fill="currentColor" fill-opacity="0.18"/>
+        <path d="M15.6 16.7h1.4a1.3 1.3 0 0 1 0 2.6h-1.4"/>
       </svg>`,
     "Cold Brew": `
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

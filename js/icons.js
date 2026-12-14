@@ -99,6 +99,20 @@ window.CafeIcons = (function () {
         <path d="M6.5 16h7v2.5a2.5 2.5 0 0 1-2.5 2.5h-2a2.5 2.5 0 0 1-2.5-2.5V16Z"/>
         <path d="M13.5 16.8h1.3a1.2 1.2 0 0 1 0 2.4h-1.3"/>
       </svg>`,
+    "Pixapresso": `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="7" y="2.5" width="10" height="11" rx="2.2"/>
+        <path d="M7.2 5.3h9.6" opacity="0.55"/>
+        <circle cx="9.6" cy="8.1" r="0.72" fill="currentColor" stroke="none"/>
+        <circle cx="12" cy="8.1" r="0.72" fill="currentColor" stroke="none"/>
+        <circle cx="14.4" cy="8.1" r="0.72" fill="currentColor" stroke="none"/>
+        <circle cx="9.6" cy="10.4" r="0.72" fill="currentColor" stroke="none"/>
+        <circle cx="12" cy="10.4" r="0.72" fill="currentColor" stroke="none"/>
+        <circle cx="14.4" cy="10.4" r="0.72" fill="currentColor" stroke="none"/>
+        <path d="M9.4 13.5v1.6h5.2v-1.6"/>
+        <path d="M12 15.1v1.4" opacity="0.8"/>
+        <path d="M7.6 17h8.8l-.6 3.4a1.3 1.3 0 0 1-1.28 1.1H9.48a1.3 1.3 0 0 1-1.28-1.1L7.6 17Z" fill="currentColor" fill-opacity="0.18"/>
+      </svg>`,
     "Cold Brew": `
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M7.5 4h9l-1 16.5a1.2 1.2 0 0 1-1.2 1H9.7a1.2 1.2 0 0 1-1.2-1L7.5 4Z"/>
@@ -160,6 +174,7 @@ window.CafeIcons = (function () {
     { re: /kalita|wave|melitta/i, key: "Kalita Wave" },
     { re: /francesa|french|prensa|embolo|émbolo/i, key: "Prensa francesa" },
     { re: /moka|italiana|bialetti|greca/i, key: "Cafetera Moka" },
+    { re: /pixa|wacaco/i, key: "Pixapresso" },
     { re: /espresso|expreso|flair|rok|maquina|máquina/i, key: "Espresso" },
     { re: /cold|frio|frío|helado|toddy|ice/i, key: "Cold Brew" },
     { re: /sif[oó]n|syphon|vac[ií]o/i, key: "Sifón" },

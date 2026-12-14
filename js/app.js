@@ -13,6 +13,7 @@
     "Prensa francesa",
     "Cafetera Moka",
     "Espresso",
+    "Pixapresso",
     "Cold Brew",
     "Sifón",
     "Clever",
@@ -20,7 +21,7 @@
     "Turca (Cezve)"
   ];
   const ALL_PRESET_METHODS = [...PRIMARY_METHODS, ...OTHER_METHODS];
-  const NON_POUR_REGEX = /moka|italiana|bialetti|greca|espresso|expreso|cold\s*brew|sif[oó]n|syphon|turc|cezve|ibrik|^olla$/i;
+  const NON_POUR_REGEX = /moka|italiana|bialetti|greca|espresso|expreso|pixa|wacaco|cold\s*brew|sif[oó]n|syphon|turc|cezve|ibrik|^olla$/i;
   const METHOD_INFO = {
     "chemex": "Jarra de vidrio con filtro de papel grueso que entrega una taza muy limpia, brillante y aromática.",
     "aeropress": "Extracción rápida por presión de aire; muy versátil para ajustar cuerpo e intensidad en pocos minutos.",
@@ -33,6 +34,7 @@
     "prensa francesa": "Inmersión total con filtro metálico; produce una taza intensa, aceitosa y con mucho cuerpo.",
     "cafetera moka": "Extracción por presión de vapor en cocina; café intenso, aromático y concentrado.",
     "espresso": "Extracción rápida a alta presión; concentrado, con crema densa y gran intensidad.",
+    "pixapresso": "Cafetera espresso portátil eléctrica (Wacaco) con calentamiento integrado, pantalla táctil de píxeles y presión de hasta 20 bares; funciona con café molido o cápsulas.",
     "cold brew": "Infusión lenta en agua fría (12–18 h); bebida muy suave, dulce y de baja acidez.",
     "sifón": "Extracción al vacío en vidrio por presión de vapor; taza muy limpia y aromática.",
     "clever": "Combina inmersión y filtrado por válvula; muy fácil de repetir y balanceado.",

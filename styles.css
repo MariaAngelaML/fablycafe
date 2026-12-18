@@ -2064,7 +2064,14 @@ input[type="date"].text-input {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.65rem;
-  align-items: end;
+  align-items: start;
+}
+
+.two-col .form-label {
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .two-col > .form-block,

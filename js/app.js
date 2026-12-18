@@ -1215,7 +1215,7 @@
                 </div>
                 <div class="two-col">
                   <div class="form-block">
-                    <label class="form-label" for="ext-region">Lugar / Región del café</label>
+                    <label class="form-label" for="ext-region">Región del café</label>
                     <input type="text" id="ext-region" class="text-input" maxlength="60" placeholder="Ej: Cajamarca, Villa Rica" value="${escapeHtml(draft.coffeeRegion)}">
                   </div>
                   <div class="form-block">
@@ -1591,7 +1591,7 @@
               <!-- 5. Temperatura y Fecha -->
               <div class="two-col">
                 <div class="form-block">
-                  <label class="form-label" for="brew-temp">Temperatura del agua (°C)</label>
+                  <label class="form-label" for="brew-temp">Temperatura (°C)</label>
                   <input type="number" id="brew-temp" class="text-input tabular" min="0" max="100" step="1" placeholder="93" value="${draft.temperature != null ? draft.temperature : ""}">
                   <div class="ratio-quick-row">
                     ${QUICK_TEMPS.map(

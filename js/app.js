@@ -77,7 +77,7 @@
   const PRESET_VARIETIES = [
     "Geisha",
     "Caturra",
-    "Borbón",
+    "Bourbon",
     "Typica",
     "Catimor",
     "Catuai",
@@ -1310,7 +1310,11 @@
                   showInlineCoffeeForm
                     ? `
                   <div class="clicks-box">
-                    <input type="text" id="quick-coffee-name" class="text-input" placeholder="Nombre del café (Ej: Cajamarca Geisha)" maxlength="70">
+                    <input type="text" id="quick-coffee-name" class="text-input" placeholder="Nombre del café (Ej: Finca El Paraíso)" maxlength="70">
+                    <input type="text" id="quick-coffee-variety" class="text-input" placeholder="Tipo / Variedad (Ej: Caturra, Bourbon, Geisha...)" maxlength="60" list="quick-variety-list">
+                    <datalist id="quick-variety-list">
+                      ${PRESET_VARIETIES.map((v) => `<option value="${v}"></option>`).join("")}
+                    </datalist>
                     <div class="two-col">
                       <input type="text" id="quick-coffee-region" class="text-input" placeholder="Región (Ej: Cajamarca, Villa Rica)" maxlength="60">
                       <input type="text" id="quick-coffee-country" class="text-input" placeholder="País (Ej: Perú, Colombia)" maxlength="50" list="quick-country-list">
@@ -1886,6 +1890,7 @@
                 userId: user.id,
                 userName: user.name,
                 name,
+                variety: sheet.querySelector("#quick-coffee-variety").value.trim(),
                 region: sheet.querySelector("#quick-coffee-region").value.trim(),
                 country: sheet.querySelector("#quick-coffee-country").value.trim(),
                 altitude: sheet.querySelector("#quick-coffee-altitude").value.trim(),
@@ -2348,7 +2353,7 @@
               method: draft.method,
               coffeeId: coffeeObj ? coffeeObj.id : draft.coffeeId || "",
               coffeeName,
-              coffeeVariety: "",
+              coffeeVariety: coffeeObj ? coffeeObj.variety || "" : "",
               coffeeOrigin: coffeeObj ? formatOrigin(coffeeObj.region, coffeeObj.country) : "",
               coffeeAltitude: coffeeObj ? coffeeObj.altitude || "" : "",
               coffeeRoast: coffeeObj ? coffeeObj.roastLevel : "",
@@ -2675,7 +2680,7 @@
     const grinderMeta = state.data.grinders.find((g) => g.id === recipe.grinderId);
     const isExt = recipe.brewMode === "externa";
     const poursText = formatPoursSummary(recipe.pours);
-    const varietyText = recipe.coffeeVariety || "";
+    const varietyText = (coffeeMeta && coffeeMeta.variety) || recipe.coffeeVariety || "";
     const originText =
       (coffeeMeta && formatOrigin(coffeeMeta.region, coffeeMeta.country)) ||
       recipe.coffeeOrigin ||
@@ -2900,6 +2905,7 @@
       const user = currentUser();
       const draft = {
         name: existing ? existing.name : "",
+        variety: existing ? existing.variety || "" : "",
         region: existing ? existing.region || "" : "",
         country: existing ? existing.country || "" : "",
         altitude: existing ? existing.altitude || "" : "",
@@ -2923,7 +2929,15 @@
           <form id="coffee-form" class="modal-body">
             <div class="form-block">
               <label class="form-label" for="cf-name">Nombre del café *</label>
-              <input id="cf-name" class="text-input" type="text" required maxlength="80" placeholder="Ej: Finca El Paraíso · Caturra" value="${escapeHtml(draft.name)}">
+              <input id="cf-name" class="text-input" type="text" required maxlength="80" placeholder="Ej: Finca El Paraíso" value="${escapeHtml(draft.name)}">
+            </div>
+
+            <div class="form-block">
+              <label class="form-label" for="cf-variety">Tipo / Variedad de café</label>
+              <input id="cf-variety" class="text-input" type="text" maxlength="60" list="variety-datalist" placeholder="Ej: Caturra, Bourbon, Geisha, Typica u otro..." value="${escapeHtml(draft.variety)}">
+              <datalist id="variety-datalist">
+                ${PRESET_VARIETIES.map((v) => `<option value="${v}"></option>`).join("")}
+              </datalist>
             </div>
 
             <div class="two-col">
@@ -3000,6 +3014,7 @@
 
         const syncFields = () => {
           draft.name = sheet.querySelector("#cf-name").value;
+          draft.variety = sheet.querySelector("#cf-variety").value;
           draft.region = sheet.querySelector("#cf-region").value;
           draft.country = sheet.querySelector("#cf-country").value;
           draft.altitude = sheet.querySelector("#cf-altitude").value;
@@ -3044,6 +3059,7 @@
             userId: user.id,
             userName: user.name,
             name: cleanName,
+            variety: draft.variety.trim(),
             region: draft.region.trim(),
             country: draft.country.trim(),
             altitude: draft.altitude.trim(),
@@ -3783,6 +3799,7 @@
           ${stockBlock}
 
           <div class="catalog-specs">
+            ${c.variety ? `<span class="spec-pill">Variedad: <strong>${escapeHtml(c.variety)}</strong></span>` : ""}
             ${formatOrigin(c.region, c.country) ? `<span class="spec-pill">Origen: <strong>${escapeHtml(formatOrigin(c.region, c.country))}</strong></span>` : ""}
             ${c.roastDate ? `<span class="spec-pill">Tueste: <strong>${escapeHtml(formatRoastFreshness(c.roastDate))}</strong></span>` : ""}
             ${c.altitude ? `<span class="spec-pill">Altura: <strong>${escapeHtml(c.altitude)}</strong></span>` : ""}
